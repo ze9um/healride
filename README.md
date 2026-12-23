@@ -1,6 +1,6 @@
 # 힐라이드 (healride)
 
-한국 시골길을 자전거로 달리는 브라우저 게임입니다. 설치나 가입 없이 [링크를 열면](https://claude.ai/artifact/6tDmMoQaZ9NYTbgMcccFh8) 바로 출발합니다.
+한국 시골길을 자전거로 달리는 브라우저 게임입니다. 설치나 가입 없이 [링크를 열면](https://ze9um.github.io/healride/) 바로 출발합니다.
 
 점수도 순위도 없습니다. 숲길을 지나 굽잇길을 넘으면 들녘이 나오고, 강을 따라가다 보면 마을에 닿습니다. 한 바퀴는 10 km, 자동 운전으로 20분쯤 걸립니다. 풍경만 보고 싶으면 자동 운전을 켜 두고, 달리고 싶으면 직접 페달을 밟으면 됩니다.
 
@@ -30,7 +30,7 @@
 
 [ze9um](https://github.com/ze9um)(지금)이 Claude Code와 함께 만들었습니다. Vite, Three.js(WebGL 2), Web Audio API를 썼습니다.
 
-먼 산은 전남 구례의 실제 표고 자료로 만들었고, 새소리와 바람 소리는 녹음 없이 코드로 합성했습니다. 외부 소재의 출처와 라이선스는 [licenses.txt](public/licenses.txt)에 있습니다.
+먼 산은 전남 구례의 실제 표고 자료로 만들었고, 새소리와 바람 소리는 녹음 없이 코드로 합성했습니다. 코드는 [MIT 라이선스](LICENSE)로 공개합니다. 외부 소재는 각자의 라이선스를 따르며, 출처는 [licenses.txt](public/licenses.txt)에 있습니다.
 
 ## 실행
 
