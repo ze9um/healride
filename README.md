@@ -16,11 +16,21 @@
 
 비 오는 날과 눈 오는 날의 실제 도로는 자전거에 위험합니다. 그런 날에는 이 게임으로 대신 달려 주세요.
 
+### 영감을 받은 것
+
+[이 영상](https://www.youtube.com/watch?v=ojaOmOIGShI)에 소개된 작품들을 보고 "한국 시골길도 이렇게 달려 보고 싶다"는 생각에서 시작했습니다. 특히 세 가지를 참고했습니다.
+
+- **Storm Passage**: 빛과 공기가 느껴지는 화면, 1인칭과 3인칭을 오가는 몰입감
+- **Kudowa-Zdrój 오픈월드**: 완만한 지형과 실제 도로 같은 거리감
+- **swingverse**: 고칠 때마다 브라우저로 자동 검사하는 개발 방식
+
+이 작품들의 코드나 소재를 가져다 쓰지는 않았습니다.
+
 ### 만든 사람과 재료
 
-[ze9um](https://github.com/ze9um)(지금)이 만들었습니다. Vite, Three.js(WebGL 2), Web Audio API를 썼습니다.
+[ze9um](https://github.com/ze9um)(지금)이 Claude Code와 함께 만들었습니다. Vite, Three.js(WebGL 2), Web Audio API를 썼습니다.
 
-Storm Passage의 빛과 공기, Kudowa-Zdrój 오픈월드의 거리감, swingverse의 자동 검사 방식에서 영감을 받았습니다. 이 작품들의 코드나 소재를 가져다 쓰지는 않았습니다. 먼 산은 전남 구례의 실제 표고 자료로 만들었고, 새소리와 바람 소리는 녹음 없이 코드로 합성했습니다.
+먼 산은 전남 구례의 실제 표고 자료로 만들었고, 새소리와 바람 소리는 녹음 없이 코드로 합성했습니다. 외부 소재의 출처와 라이선스는 [licenses.txt](public/licenses.txt)에 있습니다.
 
 ## 실행
 
