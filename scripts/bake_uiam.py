@@ -44,14 +44,14 @@ def blur(P, sig, keep=True):
     r = int(sig * 3); k = np.exp(-.5 * (np.arange(-r, r + 1) / sig) ** 2); k /= k.sum(); f = lambda v: np.convolve(np.r_[2 * v[0] - v[r:0:-1], v, 2 * v[-1] - v[-2:-r - 2:-1]], k, 'valid'); return np.c_[tuple(f(c) for c in P.T)] if P.ndim > 1 else f(P)
 BAN = {'track', 'path', 'steps', 'service', 'motorway'}
 pt = lambda lo, la: (X(lo), Z(la))
-# 의암호 순환 자전거길 27.8 km 가운데 11.4~18.55 km (현암리 → 붕어섬 → 삼악산 아래 → 신연교 → 의암스카이워크)
-loop = np.array(json.load(open(SRC + 'cc.json'))['의암호'][:2]).T[1140:1856]; loop = np.c_[X(127.70 + loop[:, 0] / (111320 * math.cos(math.radians(37.88)))), Z(37.88 + loop[:, 1] / 111000)]
+# 의암호 순환 자전거길 27.8 km 가운데 11.4~19.0 km (현암리 → 붕어섬 → 삼악산 아래 → 신연교 → 의암스카이워크)
+loop = np.array(json.load(open(SRC + 'cc.json'))['의암호'][:2]).T[1140:1904]; loop = np.c_[X(127.70 + loop[:, 0] / (111320 * math.cos(math.radians(37.88)))), Z(37.88 + loop[:, 1] / 111000)]
 path = even(blur(even(loop, 2), 5), 2)
 car = graph(lambda p: 0 if p['class'] in BAN | {'cycleway', 'footway'} else 1 if name(p) in ('박사로', 'Baksa-ro') or '403' in str(p['routes']) else 5)
 road = route(car, [pt(127.6871, 37.8870), pt(127.6735, 37.8571), pt(127.6735, 37.8397), pt(127.6715, 37.8352)])
 road = even(blur(even(road, 2), 4), 4)
 # ---------- 땅 ----------
-water = [geom(p).buffer(0) for p in load('water') if shapely.from_wkb(p['geometry']).geom_type.endswith('Polygon')]; water = unary_union([w for w in water if w.area > 2000])
+water = [geom(p).buffer(0) for p in load('water') if shapely.from_wkb(p['geometry']).geom_type.endswith('Polygon')]; water = unary_union([w for w in water if w.area > 2000] + [shapely.box(-150, 2590, 82, 2735)])  # 지도의 호수는 댐 조금 앞에서 끝난다
 n = WORLD // 16 + 1; H = grid(LAT, LON, WORLD / 2, 16)
 H = np.clip(H, 40, 900)
 m = WORLD // 8 + 1; u = np.linspace(-WORLD / 2, WORLD / 2, m); gx, gz = np.meshgrid(u, u); P8 = shapely.points(gx, gz)
@@ -77,13 +77,25 @@ while i < len(on):
         if j - i > 6: br.append([i * 2, j * 2])
         i = j
     i += 1
+# 지도의 다리 자료로 길이를 바로잡는다: [처음, 끝, 종류] (deck 물가 나무 데크, road 차도 겸용 신연교, bike 자전거 다리)
+kind = []
+for p in load('infra'):
+    g = geom(p)
+    if p['class'] == 'bridge' and g.distance(line) < 25 and g.length > 80 and g.geom_type == 'LineString':
+        q = sorted(line.project(Point(c)) for c in shapely.get_coordinates(g))
+        if q[-1] - q[0] > 80: kind.append([round(q[0]), round(q[-1]), 'deck' if g.length > 400 else 'bike' if name(p) else 'road'])
+br = sorted(kind)
 # 차도: 자전거길 오른쪽(산 쪽)에 붙어 가는 곳은 6.2 m 간격을 지킨다
 from scipy.spatial import cKDTree
 tan = np.gradient(path, axis=0); tan /= np.hypot(*tan.T)[:, None]; right = np.c_[-tan[:, 1], tan[:, 0]]; KT = cKDTree(path)
-for _ in range(6):
-    D, I = KT.query(road); lat = ((road - path[I]) * right[I]).sum(1); push = np.where((D < 14) & (I * 2 < 6150), np.maximum(0, 6.2 - lat), 0); road = blur(road + right[I] * push[:, None], 3); road = even(road, 4)
-D, I = KT.query(road); ry = blur(np.clip((at(H, road[:, 0], road[:, 1], 16) - WL) * .42, 3.4, 30), 20); k = np.clip((D - 9) / 30, 0, 1); ry = blur(y[I] * (1 - k) + ry * k, 6)
-print('다리', br, '길 km', line.length / 1000, '차도 km', LineString(road).length / 1000, '최소 간격', D[(D < 14)].min())
+old = next(g for p, g in seg if name(p) == '옛경춘로' and g.distance(line) < 15 and g.length > 1000); old = np.array(old.coords); old = old if KT.query(old[0])[1] < KT.query(old[-1])[1] else old[::-1]
+def beside(road, a, b):
+    road = even(road, 4); KT_ = KT
+    for _ in range(6):
+        D, I = KT_.query(road); lat = ((road - path[I]) * right[I]).sum(1); push = np.where((D < 14) & (I * 2 < b) & (I * 2 > a), np.maximum(0, 6.2 - lat), 0); road = even(blur(road + right[I] * push[:, None], 3), 4)
+    D, I = KT_.query(road); ry = blur(np.clip((at(H, road[:, 0], road[:, 1], 16) - WL) * .42, 3.4, 30), 20); k = np.clip((D - 9) / 30, 0, 1); return road, blur(y[I] * (1 - k) + ry * k, 6), D
+road, ry, D = beside(road, -1, br[-1][0] - 10); road2, ry2, D2 = beside(old, br[-1][1] + 25, 1e9)
+print('다리', br, '길 km', line.length / 1000, '차도 km', LineString(road).length / 1000, '최소 간격', D.min(), D2.min(), '옛경춘로', len(road2) * 4)
 for i in range(0, len(path), 250): print(i * 2, '물가', round(float(d[i]), 1), '높이', round(float(y[i]), 1), '차도까지', round(LineString(road).distance(Point(path[i])), 1), end=' | ')
 print()
 # ---------- 건물 ----------
@@ -108,10 +120,20 @@ isl = next(geom(p) for p in load('land') if name(p) == '붕어섬'); stop = [[na
 plc = [[name(p), (p.get('categories') or {}).get('primary'), *[round(v, 1) for v in geom(p).coords[0]]] for p in load('plc') if geom(p).distance(line) < 260 or '카누' in name(p) or 'walk' in name(p) or '스카이' in name(p)]
 peaks = [[name(p), *[round(v) for v in geom(p).centroid.coords[0]]] for p in load('land') if p['class'] == 'peak' and name(p)]
 r1 = lambda A: [round(float(v), 2) for v in np.asarray(A).ravel()]
-out = dict(wl=WL, path=r1(path[::3]), py=r1(y[::3]), road=r1(road), ry=r1(ry), bridges=[[round(v, 1) for v in b] for b in br], pylons=pyl, cable=r1(cab.coords), dam=r1(shapely.get_coordinates(dam)), island=r1(shapely.get_coordinates(isl)), stops=stop, places=plc, peaks=peaks, bld=[b[:4] for b in B])
+# 차도와 주차장: 4 m 격자에 그려 8 m로 줄인다. 셀마다 포장이 덮은 비율(0~255)
+from PIL import ImageDraw
+n4 = sd.shape[0] * 2; im = Image.new('L', (n4, n4)); dr = ImageDraw.Draw(im); px = lambda c: [((x / 4) + n4 / 2, (z / 4) + n4 / 2) for x, z in c]
+WID = {'motorway': 5, 'trunk': 5, 'primary': 4, 'secondary': 2, 'tertiary': 2, 'residential': 1, 'unclassified': 1, 'service': 1, 'living_street': 1}
+for p, g in seg:
+    if p['class'] in WID and g.distance(line) > 12: dr.line(px(g.coords), fill=255, width=WID[p['class']])
+for p in infra:
+    g = geom(p)
+    if p['class'] == 'parking' and g.geom_type == 'Polygon': dr.polygon(px(g.exterior.coords), fill=255)
+pave = np.asarray(im.resize((n4 // 2, n4 // 2), Image.BOX)).astype(cls.dtype)
+out = dict(wl=WL, path=r1(path[::3]), py=r1(y[::3]), road=r1(road), ry=r1(ry), road2=r1(road2), ry2=r1(ry2), bridges=br, pylons=pyl, cable=r1(cab.coords), dam=r1(shapely.get_coordinates(dam)), island=r1(shapely.get_coordinates(isl)), stops=stop, places=plc, peaks=peaks, bld=[b[:4] for b in B])
 json.dump(out, open(ROOT + 'src/world/uiam.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 v = np.clip(H * 40, 0, 65535).round().astype('uint16'); Image.fromarray(np.dstack([v >> 8, v & 255, np.zeros_like(v)]).astype('uint8')).save(ROOT + 'public/uiam/ground.png', optimize=True)
-Image.fromarray(np.dstack([np.clip(sd * 2 + 128, 0, 255).round(), cls * 30, np.zeros_like(cls)]).astype('uint8')).save(ROOT + 'public/uiam/shore.png', optimize=True)
+Image.fromarray(np.dstack([np.clip(sd * 2 + 128, 0, 255).round(), cls * 30, pave]).astype('uint8')).save(ROOT + 'public/uiam/shore.png', optimize=True)
 F = grid(LAT, LON, 16000, 62.5); v = np.clip((F + 100) * 20, 0, 65535).round().astype('uint16'); Image.fromarray(np.dstack([v >> 8, v & 255, np.zeros_like(v)]).astype('uint8')).save(ROOT + 'public/uiam/far.png', optimize=True)
 print('건물', len(B), '지주', pyl, '케이블', r1(cab.coords), '댐', out['dam'][:10], len(out['dam']) // 2, '섬', round(isl.area), '장소', len(plc), '봉우리', peaks)
 for f in ['src/world/uiam.json', 'public/uiam/ground.png', 'public/uiam/shore.png', 'public/uiam/far.png']: print(f, os.path.getsize(ROOT + f) // 1024, 'KB')

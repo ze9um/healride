@@ -16,7 +16,7 @@ function curve(P, step) { const n = P.length, c = { n, step, X: new Float64Array
 const M = curve(line, STEP);
 export const PX = M.X, PZ = M.Z, PY = M.Y, TX = M.TX, TZ = M.TZ, CURV = M.K, GRADE = M.G;
 /* 나란히 가는 차도(박사로) */
-export const car = curve(pairs(D.road).map((p, i) => [...p, D.ry[i]]), 4);
+export const car = curve(pairs(D.road).map((p, i) => [...p, D.ry[i]]), 4), old = curve(pairs(D.road2).map((p, i) => [...p, D.ry2[i]]), 4); // 서쪽 박사로, 동쪽 옛경춘로
 
 export const branches = [], CROSS = { x: 1e9, z: 1e9, lo: -1e9, hi: -1e9, half: 0, r: 0 }, REV = 400000, isRev = () => false, branchOf = () => null, layer = { s: 0 };
 export const wrapS = (s) => clamp(s, 0, LENGTH - .01), flip = (s) => s, toMain = (s) => s;
@@ -31,15 +31,18 @@ export const sectionIndex = (s) => { const w = sectionWeights(s); return w.index
 /* ---------- 가까운 길 찾기 ---------- */
 const CELL = 4, GN = WORLD / CELL;
 function raster(X, Z, n, R) { const A = new Int16Array(GN * GN).fill(-1), B = new Float32Array(GN * GN).fill(1e9), r = Math.ceil(R / CELL); for (let i = 0; i < n; i++) { const cx = Math.floor((X[i] + WORLD / 2) / CELL), cz = Math.floor((Z[i] + WORLD / 2) / CELL); for (let b = Math.max(0, cz - r); b <= Math.min(GN - 1, cz + r); b++) for (let a = Math.max(0, cx - r); a <= Math.min(GN - 1, cx + r); a++) { const d = ((a + .5) * CELL - WORLD / 2 - X[i]) ** 2 + ((b + .5) * CELL - WORLD / 2 - Z[i]) ** 2; if (d < R * R && d < B[b * GN + a]) { B[b * GN + a] = d; A[b * GN + a] = i; } } } return A; }
-const idxM = raster(M.X, M.Z, M.n, 72), idxC = raster(car.X, car.Z, car.n, 60);
+const idxM = raster(M.X, M.Z, M.n, 72), idxC = raster(car.X, car.Z, car.n, 60), idxO = raster(old.X, old.Z, old.n, 60);
 const look = (A, x, z) => { const a = Math.floor((x + WORLD / 2) / CELL), b = Math.floor((z + WORLD / 2) / CELL); return a < 0 || b < 0 || a >= GN || b >= GN ? -1 : A[b * GN + a]; };
+const o2 = {};
 function near(C, A, x, z, o) { let i = look(A, x, z); if (i < 0) return null; for (let q = 0; q < 2; q++) { const k = Math.round(((x - C.X[i]) * C.TX[i] + (z - C.Z[i]) * C.TZ[i]) / C.step); if (!k) break; i = clamp(i + k, 0, C.n - 1); } const dx = x - C.X[i], dz = z - C.Z[i], ds = dx * C.TX[i] + dz * C.TZ[i]; o.lat = dx * -C.TZ[i] + dz * C.TX[i]; o.s = i * C.step + ds; o.end = (i === 0 && ds < -2) || (i === C.n - 1 && ds > 2) ? Math.abs(ds) : 0; o.y = C.Y[i] + (o.end ? 0 : C.G[i] * ds); if (o.end) o.lat = Math.sign(o.lat || 1) * Math.hypot(o.lat, ds); return o; }
-export const nearMain = (x, z, o) => near(M, idxM, x, z, o), nearCar = (x, z, o) => near(car, idxC, x, z, o), nearBranch = () => null, nearRoad = nearMain, nearDeck = nearMain;
-export const halfAt = () => HALF, canon = (s, lat) => { const a = Math.abs(lat); return Math.sign(lat) * (a < HALF ? a * ROAD_HALF / HALF : a + ROAD_HALF - HALF); };
+export const nearMain = (x, z, o) => near(M, idxM, x, z, o), nearCar = (x, z, o) => { const a = near(car, idxC, x, z, o), b = near(old, idxO, x, z, o2); if (b && (!a || Math.abs(b.lat) < Math.abs(a.lat))) { Object.assign(o, o2); o.old = true; return o; } o.old = false; return a; }, nearBranch = () => null, nearRoad = nearMain, nearDeck = nearMain;
+/* 신연교는 자전거길이 따로 없는 차도다. 그 위에서만 길이 넓어진다 */
+export const bridges = D.bridges.map(([a, b]) => [a, b]), KIND = D.bridges.map((b) => b[2]); const wideB = D.bridges.find((b) => b[2] === 'road');
+export const halfAt = (s) => lerp(HALF, ROAD_HALF, smooth(wideB[0] - 2, wideB[0] + 16, s) * (1 - smooth(wideB[1] - 16, wideB[1] + 2, s))), canon = (s, lat) => { const a = Math.abs(lat), h = halfAt(s); return Math.sign(lat) * (a < h ? a * ROAD_HALF / h : a + ROAD_HALF - h); };
 /* 차도까지 남는 자리: 자전거길 띠의 오른쪽 섶이 끝나는 곳 (없으면 5.7) */
 const g1 = {}, g2 = {};
-export const gapR = (s) => { const f = frame(s, g1), c = nearCar(f.x, f.z, g2); return c && !c.end && c.lat < 0 && -c.lat < 17 ? HALF + Math.max(.2, (-c.lat - HALF - ROAD_HALF) / 2) : 5.7; };
-export const gapL = (i) => { const c = nearMain(car.X[i], car.Z[i], g2); return c && !c.end && c.lat > 0 && c.lat < 17 ? -(ROAD_HALF + Math.max(.2, (c.lat - HALF - ROAD_HALF) / 2)) : -7.2; };
+export const gapR = (s) => { const f = frame(s, g1), c = nearCar(f.x, f.z, g2); return c && !c.end && c.lat < 0 && -c.lat < 17 ? HALF + Math.max(.2, (-c.lat - HALF - ROAD_HALF) / 2) : 5.7 + halfAt(s) - HALF; };
+export const gapL = (C, i) => { const c = nearMain(C.X[i], C.Z[i], g2); return c && !c.end && c.lat > 0 && c.lat < 17 ? -(ROAD_HALF + Math.max(.2, (c.lat - HALF - ROAD_HALF) / 2)) : -7.2; };
 
 /* ---------- 물가와 땅 ---------- */
 export const RIVER_W = 10.5, river = [], streams = [], nearRiver = () => null;
@@ -53,7 +56,7 @@ const pixels = async (url) => { const im = new Image(); im.src = url; await im.d
 export async function loadDem() {
   const u = import.meta.env.BASE_URL + 'uiam/'; const [[a, n], [b, m], [c, k]] = await Promise.all(['ground', 'shore', 'far'].map((f) => pixels(u + f + '.png')));
   GH.n = n; GH.A = new Float32Array(n * n); for (let i = 0; i < n * n; i++) GH.A[i] = (a[i * 4] * 256 + a[i * 4 + 1]) / 40 - D.wl;
-  SH.n = m; SH.A = new Float32Array(m * m); SH.C = new Float32Array(m * m); SH.G = new Float32Array(m * m); for (let i = 0; i < m * m; i++) { SH.A[i] = (b[i * 4] - 128) / 2; const t = Math.round(b[i * 4 + 1] / 30); SH.C[i] = t === 1 ? 1 : 0; SH.G[i] = t === 4 || t === 5 ? 1 : 0; }
+  SH.n = m; SH.A = new Float32Array(m * m); SH.C = new Float32Array(m * m); SH.G = new Float32Array(m * m); SH.R = new Float32Array(m * m); for (let i = 0; i < m * m; i++) { SH.A[i] = (b[i * 4] - 128) / 2; const t = Math.round(b[i * 4 + 1] / 30); SH.C[i] = t === 1 ? 1 : 0; SH.R[i] = b[i * 4 + 2] / 255; SH.G[i] = t === 4 || t === 5 ? 1 : 0; }
   FAR.n = k; FAR.A = new Float32Array(k * k); for (let i = 0; i < k * k; i++) FAR.A[i] = (c[i * 4] * 256 + c[i * 4 + 1]) / 20 - 100 - D.wl;
 }
 /* 3차 B-스플라인: 격자 각이 보이지 않는다 */
@@ -71,14 +74,14 @@ export function height(x, z) {
     sd = shore(x, z); const jag = snoise(x * .05, z * .05) * 1.4 + snoise(x * .19, z * .19) * .5, wl = z > DAM ? lakes.low : 0; let g = spl(GH, WORLD / 2, x, z);
     /* 표고 자료는 16 m 간격이라 물가에서 뭉개진다. 물가선 자료로 둑과 바닥을 다시 세운다 */
     if (sd + jag < 0) { h = wl - .5 - Math.min(4, -(sd + jag) * .16); forest = 0; gravel = 1 - smooth(2, 7, -sd); }
-    else { const e = sd + jag, bank = wl + .25 + 1.5 * (1 - Math.exp(-e / 2.5)) + e * .10; h = lerp(bank, Math.max(g, wl + 1.8), smooth(8, 46, e)); gravel = (1 - smooth(.6, 3.2, e)) * .9; forest = 1; }
+    else { const e = sd + jag, bank = wl + .25 + 1.5 * (1 - Math.exp(-e / 2.5)) + e * .10; h = lerp(bank, Math.max(g, wl + 1.8), smooth(8, 46, e)); gravel = (1 - smooth(.6, 3.2, e)) * .9; forest = 1; const tw = bil(SH.G, SH.n, 8, x, z); if (tw > .3) gravel = Math.max(gravel, smooth(.5, .95, tw) * smooth(.0, .5, snoise(x * .02 + 9, z * .02) + .25) * .62); /* 마을의 마당과 공터 */ const pv = bil(SH.R, SH.n, 8, x, z); if (pv > .08) gravel = Math.max(gravel, smooth(.08, .42, pv) * .95); /* 지도에 있는 찻길과 주차장 */ }
     const up = Math.max(0, h - 9); if (up > 0) h += smooth(0, 60, up) * ((ridged(x * .0052 + 1.7, z * .0052 + 8, 3) - .42) * 30 + snoise(x * .017, z * .017) * 3 + snoise(x * .06, z * .06) * 1.3);
     h += snoise(x * .07, z * .07) * .14 * smooth(3, 12, sd);
-    if (forest) { const q = snoise(x * .03, z * .03) * 5; forest = bil(SH.C, SH.n, 8, x + q, z + q); mask.town = bil(SH.G, SH.n, 8, x, z); }
+    if (forest) { const q = snoise(x * .03, z * .03) * 5; forest = bil(SH.C, SH.n, 8, x + q, z + q); mask.town = bil(SH.G, SH.n, 8, x, z); forest = Math.max(forest, smooth(10, 20, h) * (1 - smooth(200, 280, bil(FD, FN, FC, x, z)))); /* 위성 분류가 성겨 비어 보이는 길가 비탈은 사진대로 숲이다 */ if (forest < .4 && bil(SH.R, SH.n, 8, x, z) < .05) forest = Math.max(forest, smooth(.30, .42, snoise(x * .017 + 31, z * .017 + 7)) * .7); /* 들판 사이의 작은 숲 */ }
   } else { h = 0; forest = 1; mask.town = 0; }
   if (k > 0) { let f = dem(x, z); const water = f < 2.5 ? 1 : 0; if (water) f = z > DAM ? lakes.low - 2 : -2; else if (f > 40) f += (ridged(x * .0023 + 1.7, z * .0023 + 8, 3) - .42) * 40; h = lerp(h, f, k); forest = lerp(forest, water ? 0 : smooth(8, 26, f), k); }
   if (r && !r.end && r.lat < 0 && sd > 0) h = lerp(h, Math.min(h, r.y + .7 + snoise(x * .04, z * .04) * .5), 1 - smooth(58, 72, -r.lat)); // 길과 호수 사이는 낮은 둔치다. 표고 자료가 산비탈에 끌려 올라간 것을 누른다
-  let d = 1e9, dc = 1e9; const m = r ? canon(0, Math.abs(r.lat)) : 1e9; if (c) dc = Math.abs(c.lat);
+  let d = 1e9, dc = 1e9; const m = r ? canon(r.s, Math.abs(r.lat)) : 1e9; if (c) dc = Math.abs(c.lat);
   const br = r && !r.end ? bridgeAt(r.s) : 0;
   if (r || c) { // 길 자리를 깎고 돋운다. 산 쪽은 가파르게 깎아 낸 바위 비탈이 남는다
     const a = r ? Math.max(0, Math.abs(r.lat) - HALF - 1.6) : 1e9, b = c ? Math.max(0, dc - ROAD_HALF - 1.6) : 1e9, y = !c || (r && a < b) ? r.y : !r ? c.y : c.y, e = Math.min(a, b), cut = h > y ? .95 : .62; const w1 = smooth(0, 1, 1); let t = h;
@@ -91,12 +94,11 @@ export function height(x, z) {
   mask.forest = clamp(forest); mask.paddy = 0; mask.gravel = clamp(gravel); mask.rock = 0; mask.road = d; mask.car = dc; mask.rail = 1e9; mask.river = sd; mask.lat = r ? r.lat : d; mask.s = r ? r.s : 0; mask.wy = z > DAM ? lakes.low : 0; return h;
 }
 /* ---------- 다리와 데크 ---------- */
-export const bridges = D.bridges;
 export function bridgeAt(s) { for (const [a, b] of bridges) if (s > a - 4 && s < b + 4) return smooth(a - 4, a + 3, s) * (1 - smooth(b - 3, b + 4, s)); return 0; }
 export const onBridge = (s, m = 0) => bridges.some(([a, b]) => s > a - m && s < b + m);
 export const ditches = new Map(), DITCH = { a: 4.36, b: 4.98, wall: .1, deep: .42 }, ditchAt = () => 0, STOPS = [], stopAt = (u) => u * LENGTH;
 export function stripDrop(d) { return d < 3.62 ? -.018 * d : d < 4.3 ? lerp(-.065, -.12, (d - 3.62) / .68) : d < 5.6 ? lerp(-.12, -.29, (d - 4.3) / 1.3) : lerp(-.29, -1.1, (d - 5.6) / 1.6); }
-export function ground(x, z) { let h = height(x, z); const r = look(idxM, x, z) >= 0 ? R_ : null, c = look(idxC, x, z) >= 0 ? C_ : null; if (r && !r.end) { const a = canon(0, Math.abs(r.lat)); if (a < 7.2 && (a < 4.3 || !onBridge(r.s))) h = Math.max(h, r.y + stripDrop(a)); } if (c && !c.end && Math.abs(c.lat) < 7.2) h = Math.max(h, c.y + stripDrop(Math.abs(c.lat))); return h; }
-const s1 = {}; export function surface(x, z) { const a = nearMain(x, z, s1); return a ? a.y + stripDrop(canon(0, Math.abs(a.lat))) : ground(x, z); }
+export function ground(x, z) { let h = height(x, z); const r = look(idxM, x, z) >= 0 ? R_ : null, c = look(idxC, x, z) >= 0 ? C_ : null; if (r && !r.end) { const a = canon(r.s, Math.abs(r.lat)); if (a < 7.2 && (a < 4.3 || !onBridge(r.s))) h = Math.max(h, r.y + stripDrop(a)); } if (c && !c.end && Math.abs(c.lat) < 7.2) h = Math.max(h, c.y + stripDrop(Math.abs(c.lat))); return h; }
+const s1 = {}; export function surface(x, z) { const a = nearMain(x, z, s1); return a ? a.y + stripDrop(canon(a.s, Math.abs(a.lat))) : ground(x, z); }
 /* ---------- 이 코스에 없는 것: 철길 ---------- */
 export const RAIL_TOP = 3.4, CULV = { half: 4.75, ceil: 4.9, slab: .65, len: 5.7 }, rail = [], railX = [], nearRail = () => null, onRail = () => false, onBallast = () => false, underRail = () => false;

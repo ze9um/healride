@@ -7,6 +7,7 @@ const EN = {
   '이 브라우저에서 WebGL 2를 켤 수 없습니다. 하드웨어 가속을 켜고 새로고침하세요': 'WebGL 2 is not available in this browser. Turn on hardware acceleration and reload', '불러오지 못했습니다. 새로고침해 주세요': 'Could not load. Please reload the page',
   // 출발 화면
   '점수도 순위도 없이, 한국 시골길 한 바퀴': 'No scores. Just a quiet Korean country road', 'GitHub에서 소개 보기와 별 주기': 'Read more and star on GitHub',
+  '코스': 'Course', '시골길': 'Country road', '10 km 순환': '10 km loop', '춘천 의암호': 'Uiam Lake', '실제 자전거길 7.6 km': 'Real path, 7.6 km', '춘천에서 호수를 담아 오는 중': 'Bringing the lake over from Chuncheon', '지도 자료': 'Map data',
   '힐라이드': 'Heal Ride', '자동': 'Auto', '자동 운전': 'Autopilot', '조향': 'Steer', '페달': 'Pedal', '브레이크': 'Brake', '둘러보기': 'Look around', '벨': 'Bell', '자전거 벨': 'Bike bell',
   '가운데 누르면 멈춤': 'Tap center to pause', '길게 누르면 버튼 숨김': 'Hold to hide buttons', '출발': 'Start riding',
   // 달리는 화면

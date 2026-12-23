@@ -208,7 +208,7 @@ export class Forest {
       if (h3 > .93 || (this.clear && this.clear(x, z, 4))) continue; const zone = snoise(x * .0045, z * .0045) * .5 + .5 + (h2 - .5) * .35, h4 = (h3 * 57.3) % 1; let sp;
       if (zone > .62) sp = h4 < .82 ? S.redpine : S.oak; else if (zone < .24) sp = h4 < .75 ? S.larch : S.oak; else sp = h4 < .44 ? S.oak : h4 < .68 ? S.zelkova : h4 < .86 ? S.redpine : h4 < .93 ? S.maple : S.ginkgo;
       if (sp === S.ginkgo && h1 < .7) sp = S.oak; if (h4 > .4 && fo < .8) sp = S.sapling; add(x, y, z, sp, .72 + .5 * h2, h1 * 6.28);
-      if (mask.road < 45 && h2 > .35) { const x2 = x + 3 * (h2 - .5) + 1.5, z2 = z + 2.6; if (!(this.clear && this.clear(x2, z2, 2))) { const y2 = height(x2, z2); if (mask.road > 7.5 && mask.gravel < .1 && mask.paddy < .1) add(x2, y2 + .1, z2, S.shrub, .7 + h3 * .8, h2 * 9); } }
+      if (mask.road < 45 && h2 > .35) { const x2 = x + 3 * (h2 - .5) + 1.5, z2 = z + 2.6; if (!(this.clear && this.clear(x2, z2, 2))) { const y2 = height(x2, z2); if (Math.abs(y2 - y) < 2.2 && mask.road > 7.5 && mask.gravel < .1 && mask.paddy < .1) /* 가파른 비탈에서는 떨기나무가 떠 보인다 */ add(x2, y2 + .1, z2, S.shrub, .7 + h3 * .8, h2 * 9); } }
     }
     for (const [x, y, z, sp, sc, rot, tint, kind] of this.features.get(key) || []) add(x, y, z, sp, sc, rot, tint, kind);
     c = { a: new Float32Array(a), b: new Float32Array(b), n: a.length / 4, list, top: y1 + 24, sphere: new THREE.Sphere(new THREE.Vector3((cx + .5) * CS, (y0 + y1) / 2 + 7, (cz + .5) * CS), CS * .78 + (y1 - y0) / 2 + 9), cx: (cx + .5) * CS, cz: (cz + .5) * CS }; this.paint(c); this.chunks.set(key, c); return c;

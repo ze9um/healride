@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Props, Local, BOX, canvasTex, bikeSign, bikePlate, busSign, shelterBand, direction } from './props.js';
 import { roadMaterial } from './road.js';
-import { data as D, car, gapL, gapR, nearCar, DAM, HALF } from './uiam.js';
+import { data as D, car, old, KIND, halfAt, gapL, gapR, nearCar, DAM, HALF } from './uiam.js';
 import { LENGTH, N, STEP, PX, PZ, PY, TX, TZ, GRADE, WORLD, frame, point, ground, height, mask, nearMain, bridgeAt, bridges, onBridge, stripDrop, lakes, dem } from './route.js';
 import { shore } from './uiam.js';
 import { hook, U, SKY_GLSL } from '../render/atmosphere.js';
@@ -17,18 +17,18 @@ const CELLM = 120; // 띠를 나누는 길이(m)
 /* ---------- 길 ---------- */
 /** 길 띠. C: 중심선, lim(i): [왼쪽 끝, 오른쪽 끝], half: 포장 반폭, ct: 중앙선 종류(3은 자전거길) */
 function strip(scene, mat, C, lim, half, ct, bridge) {
-  const LAT = [-7.2, -5.6, -4.3, -3.66, -3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6, 3.66, 4.3, 5.6, 7.2], W = LAT.length, nar = 3.6 - half, CH = Math.round(CELLM / C.step);
+  const LAT = [-7.2, -5.6, -4.3, -3.66, -3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6, 3.66, 4.3, 5.6, 7.2], W = LAT.length, CH = Math.round(CELLM / C.step);
   for (let c = 0; c < C.n - 1; c += CH) { const e = Math.min(C.n - 1, c + CH), pos = [], nor = [], ar = [], at = [], aj = [], ix = [];
-    for (let i = c; i <= e; i++) { const [l0, l1] = lim(i), rx = -C.TZ[i], rz = C.TX[i], b = bridge ? bridgeAt(i * C.step) : 0;
-      LAT.forEach((L0, k) => { const a = Math.abs(L0), sg = Math.sign(L0); let l = sg * (a <= 3.6 ? a * half / 3.6 : a - nar), y = stripDrop(a); if (b > .02 && a > 4.31) { l = sg * (4.3 - nar + (a - 4.3) * (1 - Math.min(1, b * 4))); y = y * (1 - b) - b * .9; }
-        const cl = clamp(l, l0, l1); if (cl !== l) y = Math.max(y, -.12); l = cl; pos.push(C.X[i] + rx * l, C.Y[i] + y, C.Z[i] + rz * l); const sl = a > 4.2 ? .1 * sg : 0, n = V(rx * sl - C.TX[i] * C.G[i], 1, rz * sl - C.TZ[i] * C.G[i]).normalize(); nor.push(n.x, n.y, n.z); ar.push(cl === sg * (a <= 3.6 ? a * half / 3.6 : a - nar) || a <= 3.6 ? L0 : sg * (Math.abs(l) + nar), i * C.step, ct, b > .3 ? 1 : 0); at.push(C.TX[i], C.G[i], C.TZ[i]); aj.push(99); });
+    for (let i = c; i <= e; i++) { const [l0, l1] = lim(i), hw = half(i * C.step), nar = 3.6 - hw, rx = -C.TZ[i], rz = C.TX[i], b = bridge ? bridgeAt(i * C.step) : 0;
+      LAT.forEach((L0, k) => { const a = Math.abs(L0), sg = Math.sign(L0); let l = sg * (a <= 3.6 ? a * hw / 3.6 : a - nar), y = stripDrop(a); if (b > .02 && a > 4.31) { l = sg * (4.3 - nar + (a - 4.3) * (1 - Math.min(1, b * 4))); y = y * (1 - b) - b * .9; }
+        const cl = clamp(l, l0, l1); if (cl !== l) y = Math.max(y, -.12); l = cl; pos.push(C.X[i] + rx * l, C.Y[i] + y, C.Z[i] + rz * l); const sl = a > 4.2 ? .1 * sg : 0, n = V(rx * sl - C.TX[i] * C.G[i], 1, rz * sl - C.TZ[i] * C.G[i]).normalize(); nor.push(n.x, n.y, n.z); ar.push(cl === sg * (a <= 3.6 ? a * hw / 3.6 : a - nar) || a <= 3.6 ? L0 : sg * (Math.abs(l) + nar), i * C.step, ct(i * C.step), b > .3 ? 1 : 0); at.push(C.TX[i], C.G[i], C.TZ[i]); aj.push(99); });
       if (i > c) for (let k = 0; k < W - 1; k++) { const p = (i - c - 1) * W + k, q = p + W; ix.push(p, p + 1, q, p + 1, q + 1, q); } }
     const g = geo({ position: [pos, 3], normal: [nor, 3], aR: [ar, 4], aJ: [aj, 1], aT: [at, 3] }, ix), len = e - c, ks = [0, 1, 4, 7, 10, 13, 14]; if (len > 7) for (const st of [2, 4]) { const ex = []; for (let r = 0; r < len; r += st) { const z = Math.min(len, r + st); for (let q = 0; q < ks.length - 1; q++) { const a = r * W + ks[q], a1 = r * W + ks[q + 1], b = z * W + ks[q], b1 = z * W + ks[q + 1]; ex.push(a, a1, b, a1, b1, b); } } addIndex(g, ex); }
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.renderOrder = -1.5; m.userData.far = PHONE ? 1600 : 2600; if (g.userData.lv) useLods(m, (cam) => { const d = g.boundingBox.distanceToPoint(cam.position); return d > 380 ? 2 : d > 110 ? 1 : 0; }); scene.add(m); }
 }
 export function ways(scene) {
   const mat = roadMaterial(false), M = { n: N + 1, step: STEP, X: PX, Z: PZ, Y: PY, TX, TZ, G: GRADE };
-  strip(scene, mat, M, (i) => [-5.7, gapR(i * STEP)], HALF, 3, true); strip(scene, mat, car, (i) => [gapL(i), 7.2], 3.6, 1, false); lake(scene);
+  strip(scene, mat, M, (i) => [-5.7 - halfAt(i * STEP) + HALF, gapR(i * STEP)], halfAt, (s) => (halfAt(s) > 3 ? 1 : bridges.some(([a, b], k) => KIND[k] === 'deck' && s > a && s < b) ? 4 : 3), true); for (const C of [car, old]) strip(scene, mat, C, (i) => [gapL(C, i), 7.2], () => 3.6, () => 1, false); lake(scene);
 }
 
 /* ---------- 호수 ---------- */
@@ -59,17 +59,17 @@ function lake(scene) {
 }
 
 /* ---------- 시설물 ---------- */
-const WALL = ['#dedacd', '#e6e3da', '#cfc8b8', '#d8d3c6', '#b8876a', '#a9654b', '#c9ccc9', '#e9e4d3'], q1 = {}, q2 = {};
+const WALL = ['#b9b3a2', '#c4bfb1', '#a8a08e', '#b0a996', '#97694f', '#8a4f3b', '#9fa3a0', '#c2bba6'], q1 = {}, q2 = {};
 const poly = (e) => { const P = []; for (let i = 0; i < e.length; i += 2) P.push([e[i], e[i + 1]]); return P; }, area = (P) => P.reduce((s, p, i) => { const q = P[(i + 1) % P.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 export class UiamProps extends Props {
   constructor(scene, atm) {
-    super(scene, atm, true); this.steel = this.metal; this.wires = [];
+    super(scene, atm, true); this.steel = this.metal; this.wires = []; this.car1 = car; this.car2 = old;
     this.railing(); this.kerb(); this.decks(); this.buildings(); this.solar(); this.ropeway(); this.dam(); this.stopsUp(); this.docks(); this.skywalk(); this.boards(); this.lines();
     this.bag.build(scene, this.mat); this.gbag.build(scene, this.glass);
     this.traffic = { run: 0, dist: 1e9, horn: false, update: (dt) => this.cabins(dt) }; // 철길 대신 케이블카가 움직인다
   }
   /* 나무와 풀이 비켜 갈 자리: 차도, 물, 시설물 */
-  clear = (x, z, r) => { if (shore(x, z) < 1.6 + r * .3) return true; const c = nearCar(x, z, q1); if (c && Math.abs(c.lat) < 4.6 + r) return true; const m = nearMain(x, z, q2); if (m && Math.abs(m.lat) < 2.4 + r) return true; for (const f of this.foot) { const a = f[0] - x, b = f[1] - z, q = f[2] + r; if (a * a + b * b < q * q) return true; } return false; };
+  clear = (x, z, r) => { if (shore(x, z) < 1.6 + r * .3 || this.onIsle(x, z)) return true; const c = nearCar(x, z, q1); if (c && Math.abs(c.lat) < 4.6 + r) return true; const m = nearMain(x, z, q2); if (m && Math.abs(m.lat) < 2.4 + r) return true; for (const f of this.foot) { const a = f[0] - x, b = f[1] - z, q = f[2] + r; if (a * a + b * b < q * q) return true; } return false; };
   /** 길을 따라 뽑아낸 띠. prof: [횡거리, 높이] 목록, on(s): 놓을지 */
   sweep(prof, on, mat, col, y0 = 0, step = 2) {
     const W = prof.length, f = this.f, flush = (rows) => { if (rows.length < 2) return; const pos = [], nor = [], ix = [], cl = []; rows.forEach(([x, y, z, rx, rz, o], j) => prof.forEach(([l, h], k) => { const p = prof[Math.max(0, k - 1)], q = prof[Math.min(W - 1, k + 1)], dn = q[1] - p[1], dy = q[0] - p[0], L = Math.hypot(dn, dy) || 1; pos.push(x + rx * (l + o), y + h, z + rz * (l + o)); nor.push(-rx * dn / L, dy / L, -rz * dn / L); cl.push(...col); if (j && k) { const a = (j - 1) * W + k - 1, b = a + W; ix.push(a, a + 1, b, a + 1, b + 1, b); } })); const m = new THREE.Mesh(geo({ position: [pos, 3], normal: [nor, 3], color: [cl, 3] }, ix), mat); m.castShadow = m.receiveShadow = true; m.userData.far = 700; m.renderOrder = -4; this.scene.add(m); };
@@ -77,10 +77,10 @@ export class UiamProps extends Props {
   }
   /* 물가 난간: 물이 가깝거나 길 아래가 꺼진 곳 */
   railing() {
-    const need = []; for (let i = 0; i <= LENGTH / 2; i++) { const p = point(i * 2, -7, {}), east = i * 2 > 6060, sd = shore(p.x, p.z), drop = PY[Math.min(N, Math.round(i * 2 / STEP))] - height(p.x, p.z); need.push(sd < 13 || drop > 1.5 || onBridge(i * 2, 3) ? 1 : 0); }
-    const n = need.map((_, i) => need.slice(Math.max(0, i - 9), i + 10).some(Boolean)), L = -(HALF + .34), on = (s) => (n[Math.min(n.length - 1, Math.round(s / 2))] ? 0 : false), tube = (h, w, t) => [[L - w, h], [L - w, h + t], [L + w, h + t], [L + w, h], [L - w, h]];
+    const need = []; for (let i = 0; i <= LENGTH / 2; i++) { const p = point(i * 2, -7, {}), sd = shore(p.x, p.z), drop = PY[Math.min(N, Math.round(i * 2 / STEP))] - height(p.x, p.z); need.push(sd < 13 || drop > 1.5 || onBridge(i * 2, 3) ? 1 : 0); }
+    const n = need.map((_, i) => need.slice(Math.max(0, i - 9), i + 10).some(Boolean)), L = -(HALF + .34), on = (s) => (n[Math.min(n.length - 1, Math.round(s / 2))] ? HALF - halfAt(s) : false), tube = (h, w, t) => [[L - w, h], [L - w, h + t], [L + w, h + t], [L + w, h], [L - w, h]];
     this.lakeRail = on; const mat = this.railMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); hook(mat, null, 'uirail'); const c = [.33, .35, .345]; this.sweep(tube(1.12, .035, .07), on, mat, c); for (const h of [.22, .52, .82]) this.sweep(tube(h, .016, .035), on, mat, c);
-    const P = [], q = new THREE.Quaternion(), f = this.f; for (let s = 1; s < LENGTH; s += 2) if (on(s) !== false) { point(s, L, f); q.setFromAxisAngle(UP, f.yaw); P.push(new THREE.Matrix4().compose(V(f.x, f.y + .5, f.z), q, V(1, 1, 1))); } const g = new THREE.BoxGeometry(.055, 1.24, .055); g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: 24 }, () => c).flat(), 3)); this.inst(g, mat, P, 60, 260);
+    const P = [], q = new THREE.Quaternion(), f = this.f; for (let s = 1; s < LENGTH; s += 2) if (on(s) !== false) { point(s, L + HALF - halfAt(s), f); q.setFromAxisAngle(UP, f.yaw); P.push(new THREE.Matrix4().compose(V(f.x, f.y + .5, f.z), q, V(1, 1, 1))); } const g = new THREE.BoxGeometry(.055, 1.24, .055); g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: 24 }, () => c).flat(), 3)); this.inst(g, mat, P, 60, 260);
   }
   /* 차도와 자전거길 사이의 경계석과 시선유도봉 */
   kerb() {
@@ -90,8 +90,8 @@ export class UiamProps extends Props {
   }
   /* 물 위를 지나는 데크와 신연교 */
   decks() {
-    const f = this.f; for (const [a, b] of bridges) { const n = Math.ceil((b - a + 8) / 2); for (let i = 0; i <= n; i++) { const s = a - 4 + (b - a + 8) * i / n; frame(s, f); const L = new Local(this.bag, f.x, f.y, f.z, f.yaw), R = Math.atan(f.grade); for (const d of [-1, 1]) { L.box('#8f8c82', d * 2.9, -.12, 0, .22, .4, 2.12, R); L.box('#6f7674', d * 2.3, -.85, 0, .28, 1.0, 2.12, R); } L.box('#77746b', 0, -.42, 0, 5.7, .34, 2.12, R); L.box('#53585a', 2.62, .56, 0, .06, 1.1, .06); for (const h of [.22, .52, .82, 1.12]) L.box('#53585a', 2.62, h, 0, .04, h > 1 ? .07 : .035, 2.12, R);
-        if (i % 12 === 6 && i > 2 && i < n - 2) { const d = f.y - height(f.x, f.z) + 1.5; L.box('#838076', 0, -1.6, 0, 5.2, .7, 1.2); L.cyl('#87847a', 0, -1.9 - d / 2, 0, .72, d); } } }
+    const f = this.f; bridges.forEach(([a, b], bi) => { const wood = KIND[bi] === 'deck'; const n = Math.ceil((b - a + 8) / 2); for (let i = 0; i <= n; i++) { const s = a - 4 + (b - a + 8) * i / n; frame(s, f); const e = halfAt(s) - HALF, L = new Local(this.bag, f.x, f.y, f.z, f.yaw), R = Math.atan(f.grade); for (const d of [-1, 1]) { L.box(wood ? '#6e5238' : '#8f8c82', d * (2.9 + e), -.12, 0, .22, .4, 2.12, R); L.box('#6f7674', d * (2.3 + e), -.85, 0, .28, 1.0, 2.12, R); } L.box('#77746b', 0, -.42, 0, 5.7 + e * 2, .34, 2.12, R); L.box([.33, .35, .345], 2.62 + e, .56, 0, .06, 1.1, .06); for (const h of [.22, .52, .82, 1.12]) L.box([.33, .35, .345], 2.62 + e, h, 0, .04, h > 1 ? .07 : .035, 2.12, R);
+        if (wood && i % 3 === 1) { const d = f.y - height(f.x, f.z) + 1.5; L.box('#5f6664', 0, -1.45, 0, 5.4, .3, .3); for (const q of [-2.1, 2.1]) L.cyl('#5f6664', q, -1.5 - d / 2, 0, .17, d); } else if (!wood && i % 12 === 6 && i > 2 && i < n - 2) { const d = f.y - height(f.x, f.z) + 1.5; L.box('#838076', 0, -1.6, 0, 5.2 + e * 2, .7, 1.2); L.cyl('#87847a', 0, -1.9 - d / 2, 0, .72 + e * .3, d); } } });
   }
   /* 건물: 지도의 외곽선을 그대로 세운다. 지붕 빛깔은 위성사진에서 얻는다 */
   buildings() {
@@ -99,7 +99,7 @@ export class UiamProps extends Props {
     for (const [e, hh, t, name] of D.bld) {
       let P = poly(e); const A = Math.abs(area(P)); if (area(P) < 0) P = P.reverse(); const cx = P.reduce((s, p) => s + p[0], 0) / P.length, cz = P.reduce((s, p) => s + p[1], 0) / P.length; if (shore(cx, cz) < -2) continue; const c = nearMain(cx, cz, q1), near = !!c && Math.abs(c.lat) < 70; let lo = 1e9, hi = -1e9; for (const [x, z] of P) { const y = ground(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); } hi = Math.min(hi, lo + 3); const base = hi + .12;
       const h = hh || (A < 110 ? 3 : A < 320 ? 6.4 : A < 900 ? 7.6 : 9.5) + r() * .4, rad = Math.max(...P.map((p) => Math.hypot(p[0] - cx, p[1] - cz))); this.foot.push([cx, cz, rad + 1]); this.houses++;
-      const lum = (t[0] + t[1] + t[2]) / 765, sat = Math.max(...t) - Math.min(...t); let roof = sat > 38 ? t.map((v) => (v / 255) ** 1.6) : [lum, lum, lum * .97].map((v) => clamp(v, .16, .75) ** 1.7); const big = A > 1200, wall = new THREE.Color(big ? '#d5d8d6' : WALL[(hash2(Math.round(cx), Math.round(cz)) * WALL.length) | 0]).toArray();
+      const lum = (t[0] + t[1] + t[2]) / 765, sat = Math.max(...t) - Math.min(...t); let roof = sat > 38 ? t.map((v) => (v / 255) ** 1.6) : [lum, lum, lum * .97].map((v) => clamp(v, .16, .75) ** 1.7); const big = A > 1200, wall = new THREE.Color(big ? ['#a9ada9', '#b5ad9d', '#9aa3a6'][Math.round(A) % 3] : WALL[(hash2(Math.round(cx), Math.round(cz)) * WALL.length) | 0]).toArray();
       const L = new Local(this.bag, cx, base, cz, 0), Q = P.map(([x, z]) => [x - cx, z - cz]), n = Q.length, pitched = !big && n === 4 && A < 170;
       const pos = [], nor = [], ix = [], face = (a, b, c2, d2) => { const o = pos.length / 3, u = V(...b).sub(V(...a)), w = V(...(d2 || c2)).sub(V(...a)), m = u.cross(w).normalize(); for (const v of d2 ? [a, b, c2, d2] : [a, b, c2]) { pos.push(...v); nor.push(m.x, m.y, m.z); } ix.push(o, o + 1, o + 2); if (d2) ix.push(o, o + 2, o + 3); };
       for (let i = 0; i < n; i++) { const a = Q[i], b = Q[(i + 1) % n]; face([b[0], lo - base - .8, b[1]], [a[0], lo - base - .8, a[1]], [a[0], h, a[1]], [b[0], h, b[1]]); } L.put(geo({ position: [pos, 3], normal: [nor, 3] }, ix), wall, 0, 0, 0);
@@ -107,14 +107,15 @@ export class UiamProps extends Props {
       if (pitched) { const l1 = Math.hypot(Q[1][0] - Q[0][0], Q[1][1] - Q[0][1]), l2 = Math.hypot(Q[2][0] - Q[1][0], Q[2][1] - Q[1][1]), k = l1 > l2 ? 0 : 1, C = [0, 1, 2, 3].map((i) => Q[(i + k) % 4]), o = 1 + 1.0 / Math.sqrt(A), E = C.map(([x, z]) => [x * o, h - .12, z * o]), rise = Math.min(l1, l2) * .24, mid = (a, b) => [(a[0] + b[0]) / 2, h + rise, (a[1] + b[1]) / 2], m1 = mid(C[1], C[2]), m2 = mid(C[3], C[0]), sh = (m, w) => [m[0] + (w[0] - m[0]) * .22, m[1], m[2] + (w[2] - m[2]) * .22], a1 = sh(m1, m2), a2 = sh(m2, m1); face(E[1], E[0], a2, a1); face(E[3], E[2], a1, a2); face(E[2], E[1], a1); face(E[0], E[3], a2); }
       else { const v2 = Q.map(([x, z]) => new THREE.Vector2(x, z)), F = THREE.ShapeUtils.triangulateShape(v2, []); for (const [x, z] of Q) { pos.push(x, h - .35, z); nor.push(0, 1, 0); } for (const [a, b, c2] of F) ix.push(a, c2, b); }
       L.put(geo({ position: [pos.slice(), 3], normal: [nor.slice(), 3] }, ix.slice()), roof, 0, 0, 0);
+      if (!near && !big) for (let i = 0; i < n; i++) { const a = Q[i], b = Q[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l > 5) for (let fl = 0; fl < Math.max(1, Math.floor(h / 3.1)); fl++) L.box([.07, .095, .105], a[0] + dx / 2 + dz / l * .03, fl * 3.1 + 1.65, a[1] + dz / 2 - dx / l * .03, l * .62, 1.1, .07, 0, Math.atan2(-dz, dx), 0, this.gbag); } // 먼 집은 창을 층마다 한 줄로 묶는다
       if (near || big) for (let i = 0; i < n; i++) { const a = Q[i], b = Q[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < 2.6) continue; const w = big ? 5 : 2.7, m = Math.floor((l - .8) / w), yaw = Math.atan2(-dz, dx), ox = dz / l * .03, oz = -dx / l * .03; for (let fl = 0; fl < Math.max(1, Math.floor(h / 3.1)); fl++) for (let k = 0; k < m; k++) { const u = (k + .5) / m, door = !fl && k === (m >> 1) && !big; if (!big && hash2(k * 7 + fl * 31 + Math.round(cx), i * 13 + Math.round(cz)) > .8) continue; L.box(door ? [.05, .06, .06] : [.07, .095, .105], a[0] + dx * u + ox, door ? 1.05 : fl * 3.1 + 1.65, a[1] + dz * u + oz, big ? 3.6 : door ? 1.7 : 1.35, door ? 2.1 : big ? 1.7 : 1.2, .07, 0, yaw, 0, this.gbag); } }
     }
   }
   /* 붕어섬: 섬을 덮은 태양광 판. 남쪽을 보고 줄지어 선다 */
   solar() {
     const P = poly(D.island), inside = (x, z) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > z !== P[j][1] > z && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) k = !k; return k; }, xs = P.map((p) => p[0]), zs = P.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), M = [], legs = [], q = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), .35); this.panels = 0;
-    for (let z = z0 + 170; z < z1 - 150; z += 7.4) for (let x = x0; x < x1; x += 13.2) { if (Math.abs(((x - x0) % 118) - 59) > 54 || Math.abs(z - (z0 + z1) / 2) < 6) continue; if (![[-30, 0], [30, 0], [0, -30], [0, 30]].every(([a, b]) => inside(x + a, z + b))) continue; const y = height(x, z); M.push(new THREE.Matrix4().compose(V(x, y + 1.7, z), q, V(12.6, 1, 3.9))); this.foot.push([x, z, 7]); this.panels++; }
-    const g = new THREE.BoxGeometry(1, .06, 1), m = hook(new THREE.MeshStandardMaterial({ color: 0x1a2740, roughness: .28, metalness: .35, envMapIntensity: .8 }), null, 'solar'); this.atm.envUsers.push(m); this.inst(g, m, M, 220, 3200); this.foot = this.foot.filter((f, i, a) => f[2] !== 7); this.isle = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, rx: (x1 - x0) / 2, rz: (z1 - z0) / 2 }; this.foot.push([this.isle.x, this.isle.z - 60, 150], [this.isle.x, this.isle.z + 90, 150], [this.isle.x, this.isle.z - 200, 120], [this.isle.x, this.isle.z + 230, 120]);
+    for (let z = z0 + 170; z < z1 - 150; z += 7.4) for (let x = x0; x < x1; x += 13.2) { if (Math.abs(((x - x0) % 118) - 59) > 54 || Math.abs(z - (z0 + z1) / 2) < 6) continue; if (![[-30, 0], [30, 0], [0, -30], [0, 30]].every(([a, b]) => inside(x + a, z + b))) continue; const y = height(x, z); M.push(new THREE.Matrix4().compose(V(x, y + 1.7, z), q, V(12.6, 1, 3.9))); this.panels++; }
+    const g = new THREE.BoxGeometry(1, .06, 1), m = hook(new THREE.MeshStandardMaterial({ color: 0x1a2740, roughness: .28, metalness: .35, envMapIntensity: .8 }), null, 'solar'); this.atm.envUsers.push(m); this.inst(g, m, M, 220, 3200); this.isle = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, rx: (x1 - x0) / 2, rz: (z1 - z0) / 2 }; this.onIsle = (x, z) => x > x0 && x < x1 && z > z0 + 120 && z < z1 - 100 && [[-9, 0], [9, 0], [0, -9], [0, 9]].every(([a, b]) => inside(x + a, z + b)) && hash2(Math.round(x), Math.round(z)) > .03;
   }
   /* 삼악산 호수케이블카: 지주 다섯 개, 두 줄, 캐빈 66대 */
   ropeway() {
@@ -139,7 +140,7 @@ export class UiamProps extends Props {
   }
   /* 버스정류장: 이름과 자리는 지도 그대로 */
   stopsUp() {
-    for (const [name, x, z] of D.stops) { const c = nearCar(x, z, q1); if (!c || c.end) continue; const i = clamp(Math.round(c.s / car.step), 0, car.n - 1), side = c.lat > 0 ? 1 : -1; if (side < 0) { const m = nearMain(car.X[i], car.Z[i], q2); if (m && Math.abs(m.lat) < 16) continue; } const lat = side * 5.0, rx = -car.TZ[i], rz = car.TX[i], px = car.X[i] + rx * lat, pz = car.Z[i] + rz * lat, yaw = Math.atan2(-car.TX[i], -car.TZ[i]) + (side < 0 ? Math.PI : 0), L = new Local(this.bag, px, car.Y[i] - .1, pz, yaw); this.foot.push([px, pz, 3.4]);
+    for (const [name, x, z] of D.stops) { const c = nearCar(x, z, q1); if (!c || c.end) continue; if (c.old) continue; const i = clamp(Math.round(c.s / car.step), 0, car.n - 1), side = c.lat > 0 ? 1 : -1; if (side < 0) { const m = nearMain(car.X[i], car.Z[i], q2); if (m && Math.abs(m.lat) < 16) continue; } const lat = side * 5.0, rx = -car.TZ[i], rz = car.TX[i], px = car.X[i] + rx * lat, pz = car.Z[i] + rz * lat, yaw = Math.atan2(-car.TX[i], -car.TZ[i]) + (side < 0 ? Math.PI : 0), L = new Local(this.bag, px, car.Y[i] - .1, pz, yaw); this.foot.push([px, pz, 3.4]);
       L.box('#9a978d', .9, -.6, 0, 3.2, 1.3, 5.2); for (const q of [-1.8, 1.8]) for (const p of [.2, 2.1]) L.box('#55606a', p, 1.25, q, .09, 2.4, .09); L.box('#3d5a73', 1.1, 2.5, 0, 2.6, .1, 4.4, 0, 0, -.05); for (const q of [-1.2, 0, 1.2]) L.box([.10, .13, .14], 2.1, 1.35, q, .03, 1.7, 1.12, 0, 0, 0, this.gbag); L.box('#8a5f3a', 1.75, .52, 0, .42, .06, 3); L.box('#55606a', 1.75, .28, 0, .3, .44, .1);
       const band = this.signMesh(shelterBand(name), 4, .32), m = new THREE.Matrix4().compose(V(-.22, 2.5, 0), new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2), band.scale).premultiply(L.base); m.decompose(band.position, band.quaternion, band.scale); this.scene.add(band); L.cyl('#7b8488', .1, 1.35, 3.2, .035, 2.7); this.hang(L, this.signMesh(busSign(name), .5, .75), .1, 2.25, 3.25); }
   }
@@ -151,10 +152,10 @@ export class UiamProps extends Props {
   skywalk() { const m = nearMain(340, 1257, q1); if (!m) return; const s = clamp(m.s, 0, LENGTH - 30), f = frame(s, {}), L = new Local(this.bag, f.x, f.y, f.z, f.yaw); this.sky = s; this.foot.push([f.x - f.rx * 10, f.z - f.rz * 10, 9]); L.box('#8d9290', -9, -.35, 0, 13, .3, 4.2); L.box([.16, .24, .25], -15.5, -.1, 0, 8, .1, 8, 0, 0, 0, this.gbag); for (const q of [-4, 4]) { L.box('#8d9290', -15.5, -.35, q, 8.4, .35, .3); L.box('#a9aeac', -15.5, 1.05, q, 8.2, .06, .06); L.box([.14, .2, .21], -15.5, .5, q, 8, 1, .03, 0, 0, 0, this.gbag); } L.box('#8d9290', -19.6, -.35, 0, .3, .35, 8.4); L.box('#a9aeac', -19.5, 1.05, 0, .06, .06, 8); L.box([.14, .2, .21], -19.5, .5, 0, .03, 1, 8, 0, 0, 0, this.gbag); for (const q of [-2.5, 2.5]) { const h = f.y - height(f.x - f.rx * 13, f.z - f.rz * 13) + 1; L.cyl('#8f8c82', -13, -.4 - h / 2, q, .32, h); } }
   /* 표지판: 장소 이름은 실제, 거리는 코스에서 잰 값 */
   boards() {
-    const one = (s, lat, tex, w, h, y, face = 1) => { const L = this.at(s, lat, face); if (L.y > PY[Math.min(N, Math.round(s / STEP))] + 1.5) return; this.foot.push([L.x, L.z, .8]); L.cyl('#8f9597', 0, (y + h / 2) / 2, 0, .035, y + h / 2 + .3); this.hang(L, this.signMesh(tex, w, h, w === h ? .5 : 0), 0, y, .05); }, sg = bikeSign(), pl = bikePlate(), KM = (v) => (v / 1000).toFixed(1) + ' km', damS = 5830, plate = (rows) => canvasTex(512, 96 * rows.length + 28, (g, w, h) => { g.fillStyle = '#f2f3ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#1f5c3f'; g.fillRect(8, 8, w - 16, h - 16); g.fillStyle = '#f2f3ee'; rows.forEach(([t, k], i) => { g.textAlign = 'left'; g.font = '600 50px "Pretendard Variable", sans-serif'; g.fillText(t, 34, 64 + i * 96); g.textAlign = 'right'; g.fillText(k, w - 34, 64 + i * 96); }); });
+    const one = (s, lat, tex, w, h, y, face = 1) => { const L = this.at(s, lat, face); if (L.y > PY[Math.min(N, Math.round(s / STEP))] + 1.5) return; this.foot.push([L.x, L.z, .8]); L.cyl('#8f9597', 0, (y + h / 2) / 2, 0, .035, y + h / 2 + .3); this.hang(L, this.signMesh(tex, w, h, w === h ? .5 : 0), 0, y, .05); }, sg = bikeSign(), pl = bikePlate(), KM = (v) => (v / 1000).toFixed(1) + ' km', damS = bridges[bridges.length - 1][0], plate = (rows) => canvasTex(512, 96 * rows.length + 28, (g, w, h) => { g.fillStyle = '#f2f3ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#1f5c3f'; g.fillRect(8, 8, w - 16, h - 16); g.fillStyle = '#f2f3ee'; rows.forEach(([t, k], i) => { g.textAlign = 'left'; g.font = '600 50px "Pretendard Variable", sans-serif'; g.fillText(t, 34, 64 + i * 96); g.textAlign = 'right'; g.fillText(k, w - 34, 64 + i * 96); }); });
     for (const s of [120, 1500, 3000, 4700]) { one(s, -2.95, sg, .6, .6, 2.3); }
     one(330, -2.95, plate([['붕어섬', KM(2900 - 330)], ['의암댐', KM(damS - 330)]]), 1.5, .64, 2.2); one(2050, -2.95, plate([['덕두원', KM(4300 - 2050)], ['의암댐', KM(damS - 2050)]]), 1.5, .64, 2.2); one(4620, -2.95, plate([['의암댐', KM(damS - 4620)], ['스카이워크', KM(this.sky - 4620)]]), 1.5, .64, 2.2); one(6150, -2.95, plate([['스카이워크', KM(this.sky - 6150)]]), 1.5, .36, 2.2);
   }
   /* 차도 산 쪽의 전봇대 */
-  lines() { let prev = null; const w = this.wires; for (let i = 10; i < car.n - 6; i += 11) { const rx = -car.TZ[i], rz = car.TX[i], p = { x: car.X[i] + rx * 5.4, z: car.Z[i] + rz * 5.4, yaw: Math.atan2(-car.TX[i], -car.TZ[i]) }; if (Math.max(Math.abs(p.x), Math.abs(p.z)) > WORLD / 2 - 90 || this.clear(p.x, p.z, .15) && this.foot.some((f) => Math.hypot(f[0] - p.x, f[1] - p.z) < f[2] + .5) || shore(p.x, p.z) < 2) { prev = null; continue; } prev = this.pole(p, w, prev); } this.wire(w); }
+  lines() { const w = this.wires; for (const car of [this.car1, this.car2]) { let prev = null; for (let i = 10; i < car.n - 6; i += 11) { const rx = -car.TZ[i], rz = car.TX[i], p = { x: car.X[i] + rx * 5.4, z: car.Z[i] + rz * 5.4, yaw: Math.atan2(-car.TX[i], -car.TZ[i]) }; if (Math.max(Math.abs(p.x), Math.abs(p.z)) > WORLD / 2 - 90 || this.clear(p.x, p.z, .15) && this.foot.some((f) => Math.hypot(f[0] - p.x, f[1] - p.z) < f[2] + .5) || shore(p.x, p.z) < 2) { prev = null; continue; } prev = this.pole(p, w, prev); } } this.wire(w); }
 }
