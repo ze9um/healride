@@ -55,14 +55,14 @@ function generate(sp, seed, lod) {
   /* 잎: 가지 끝마다 둥근 덩어리를 두고 그 겉면에 카드를 흩는다. 카드는 셰이더에서 늘 보는 쪽을 향하므로 옆모습이 뾰족해지지 않고, 적은 수로 채워진다.
      먼 단계는 카드 수를 줄이고 그만큼 키워 덩어리의 윤곽을 지킨다 */
   clumps.push([tAt(.985), sp.cm * .72, 99]);
-  const cy = H * (sp.start + 1) * .5, ext = H * (1 - sp.start) * .55, rx = Math.max(1.1, sp.len(.4) + .5), r2 = rng(seed + 5), keep = lod ? .55 : 1; let acc = 0, best = 0;
+  const cy = H * (sp.start + 1) * .5, ext = H * (1 - sp.start) * .55, rx = Math.max(1.1, sp.len(.4) + .5), r2 = rng(seed + 5), GROW = 1.3; let acc = 0, best = 0;
   for (const [c, R, id] of clumps) { const n = Math.max(3, Math.round(sp.per * (R / sp.cm) ** 1.4)), tone = r2(), ph = r2() * 6.28;
     for (let k = 0; k < n; k++) {
-      const y = 1 - 2 * (k + .5) / n, q = Math.sqrt(1 - y * y), a = k * 2.39996 + ph, d = V(Math.cos(a) * q, y, Math.sin(a) * q), rr = .62 + .3 * r2(), z = r2(), ang = r2() * 6.28; acc += keep; if (acc < 1) continue; acc -= 1;
-      const g = d.clone().multiplyScalar(rr), P = c.clone().add(V(g.x * R, g.y * R * sp.fy, g.z * R)), s = sp.size * (.8 + .4 * r2()) * Math.min(1.15, .55 + .45 * R / sp.cm) * (lod ? 1.3 : 1) * .5;
+      const y = 1 - 2 * (k + .5) / n, q = Math.sqrt(1 - y * y), a = k * 2.39996 + ph, d = V(Math.cos(a) * q, y, Math.sin(a) * q), rr = .62 + .3 * r2(), z = r2(), ang = r2() * 6.28, vs = r2(); acc += .55; const kept = acc >= 1; if (kept) acc -= 1; else if (lod) continue; /* 두 단계가 같은 카드를 나눠 쓴다: 가까운 모델에서 남길 카드에 표시(+2)를 해 두고, 멀어지며 나머지를 줄인다 */
+      const g = d.clone().multiplyScalar(rr), P = c.clone().add(V(g.x * R, g.y * R * sp.fy, g.z * R)), s = sp.size * (.8 + .4 * vs) * Math.min(1.15, .55 + .45 * R / sp.cm) * (lod ? GROW : 1) * .5;
       const nrm = V(P.x / rx, (P.y - cy) / ext, P.z / rx), out = Math.min(1, nrm.length()); nrm.y += .2; nrm.normalize();
       const ao = clamp((.30 + .70 * smooth(.25, .95, out)) * (.62 + .38 * smooth(-.85, .55, g.y)) * (.80 + .20 * clamp((P.y - cy) / ext + .7)) * (.9 + .16 * tone), 0, 1), b0 = L.p.length / 3, ca = Math.cos(ang) * s, sa = Math.sin(ang) * s; best = Math.max(best, s);
-      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { L.p.push(P.x, P.y, P.z); L.n.push(nrm.x, nrm.y, nrm.z); L.u.push(u * .5 + .5, v * .5 + .5); L.a.push(ao, z); L.o.push(u * ca - v * sa, u * sa + v * ca); L.g.push(g.x, g.y, g.z, R); }
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { L.p.push(P.x, P.y, P.z); L.n.push(nrm.x, nrm.y, nrm.z); L.u.push(u * .5 + .5, v * .5 + .5); L.a.push(!lod && kept ? ao + 2 : ao, z); L.o.push(u * ca - v * sa, u * sa + v * ca); L.g.push(g.x, g.y, g.z, R); }
       L.i.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
     } }
   const G = (o) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(o.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.u, 2)); if (o.a) { g.setAttribute('aL', new THREE.Float32BufferAttribute(o.a, 2)); g.setAttribute('aO', new THREE.Float32BufferAttribute(o.o, 2)); g.setAttribute('aG', new THREE.Float32BufferAttribute(o.g, 4)); } g.setIndex(o.i); return g; };
@@ -81,17 +81,20 @@ void RE_Direct_Leaf( const in IncidentLight directLight, const in vec3 geometryP
 #undef RE_Direct
 #define RE_Direct RE_Direct_Leaf
 `;
-const NEAR0 = PHONE ? 15 : 23.5, L0 = 2.5, NEAR = PHONE ? 60 : 72, NEARS = PHONE ? 60 : NEAR, FADE = 12, FARD = 900;
+const NEAR0 = PHONE ? 15 : 23.5, L0 = 3, NEAR = PHONE ? 60 : 72, NEARS = PHONE ? 60 : NEAR, FADE = PHONE ? 18 : 24, FARD = 900;
 // 단계가 겹치는 구간에서는 다음 모델이 다 나타난 뒤에 앞 모델이 사라진다
 const LODF = `float lodFade(float d, float l){ return l < .5 ? 1.-smoothstep(${NEAR0.toFixed(1)}, ${(NEAR0 + L0).toFixed(1)}, d) : smoothstep(${(NEAR0 - L0).toFixed(1)}, ${NEAR0.toFixed(1)}, d)*(1.-smoothstep(${(NEAR - FADE / 2).toFixed(1)}, ${NEAR.toFixed(1)}, d)); }`;
+/* 잎: 가까운 모델이 멀어지는 동안 표시 없는 카드는 0으로 줄고 남는 카드는 1.3배로 자란다. 바뀌는 순간 두 모델이 똑같아 점묘도 겹쳐 그리기도 필요 없다 */
+const LEAFK = `float leafK(float d, float l, float kp){ if(l > .5) return step(${NEAR0.toFixed(1)}, d); if(d >= ${NEAR0.toFixed(1)}) return 0.; float m = smoothstep(${(NEAR0 * .4).toFixed(1)}, ${(NEAR0 - .3).toFixed(1)}, d); return kp > .5 ? 1. + .3*m : 1. - m; }
+float leafFar(float d){ return 1.-smoothstep(${(NEAR - FADE / 2).toFixed(1)}, ${NEAR.toFixed(1)}, d); }`;
 function leafMat(tex, needle) { // uKeep: 남길 잎의 비율, uTr: 잎을 뚫고 나오는 빛의 색
   const m = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, alphaTest: .32, alphaToCoverage: true });
   m.userData.u = { uKeep: { value: 1 }, uTr: { value: new THREE.Vector3(1.25, 1.3, .55) } };
   return hook(m, (sh) => {
     Object.assign(sh.uniforms, m.userData.u, { uSnow: U.uSnow });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nuniform float uKeep; attribute vec2 aL; attribute vec4 aTint; varying vec2 vL; varying vec4 vTi; ${WIND_GLSL}${LODF}${CARD}`).replace('#include <beginnormal_vertex>', `${CARD_T} vec3 objectNormal = cardN(normal, cT, cO);`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += cO; vL = aL; vec3 ip = instanceMatrix[3].xyz; vTi = vec4(aTint.rgb, lodFade(distance(ip, cameraPosition), aTint.w));
-        { vec2 w = windAt(ip + position, uTime)*uWind; float hh = position.y*.012; transformed.xz += w*(hh + .035); transformed.xy += sin(uTime*vec2(3.1,4.2) + aL.y*40. + ip.x)*.030*uWind*(uv-.5); if(aL.y > uKeep) transformed = vec3(0.); }`);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nuniform float uKeep; attribute vec2 aL; attribute vec4 aTint; varying vec2 vL; varying vec4 vTi; ${WIND_GLSL}${LEAFK}${CARD}`).replace('#include <beginnormal_vertex>', `${CARD_T} float kp = step(1.5, aL.x), dC = distance(instanceMatrix[3].xyz, cameraPosition), kC = leafK(dC, aTint.w, kp); cO *= kC; vec3 objectNormal = cardN(normal, cT, cO);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += cO; vL = vec2(aL.x - 2.*kp, aL.y); vec3 ip = instanceMatrix[3].xyz; vTi = vec4(aTint.rgb, leafFar(dC));
+        { vec2 w = windAt(ip + position, uTime)*uWind; float hh = position.y*.012; transformed.xz += w*(hh + .035); transformed.xy += sin(uTime*vec2(3.1,4.2) + aL.y*40. + ip.x)*.030*uWind*(uv-.5); if(aL.y > uKeep || kC <= 0.) transformed = vec3(0.); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', 'uniform float uSnow; uniform vec3 uTr; varying vec2 vL; varying vec4 vTi; float gLeafAO; #include <lights_lambert_pars_fragment>\n' + LEAF_RE.replace('vec3(1.25,1.3,.55)', 'uTr')).replace('float gLeafAO; #include', 'float gLeafAO;\n#include')
       .replace('#include <map_fragment>', `#include <map_fragment>\n { float lod = max(0., log2(length(fwidth(vMapUv))*512.)); diffuseColor.a *= 1. + lod*${needle ? '.10' : '.28'}; diffuseColor.rgb *= vTi.rgb*(.82+.36*vL.y); gLeafAO = vL.x; diffuseColor.a *= vTi.a; }`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n if(uSnow > .01){ float up = (vec4(normalize(vNormal),0.)*viewMatrix).y; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.76,.79,.84), uSnow*smoothstep(.35,.95,up + (vL.y-.5)*.5)*(uTr.x < .5 ? .10 : .62)*vL.x); }')
@@ -107,7 +110,7 @@ function barkMat(sp) {
   }, 'bark' + (sp.n === 'redpine' ? 'p' : ''));
 }
 
-const VIEWS = 4, CELLPX = 256;
+const VIEWS = 8, CELLPX = PHONE ? 192 : 256; // 8방향: 옆을 지날 때 그림이 바뀌는 폭을 줄인다
 export class Forest {
   constructor(scene, renderer) {
     this.scene = scene; this.r = renderer; this.chunks = new Map(); this.CS = 64; this.features = new Map(); this.types = []; this.tmpV = new THREE.Vector3(); this.last = new THREE.Vector3(1e9, 0, 0); this.lastDir = new THREE.Vector3();
@@ -128,7 +131,7 @@ export class Forest {
     const W = VIEWS * CELLPX, H = SP.length * CELLPX, rt = () => { const t = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4 }); t.texture.anisotropy = 4; return t; };
     this.atA ||= rt(); this.atN ||= rt(); const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);
     const mk = (map, tint, normal, isLeaf, keep = 2) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: map }, tint: { value: new THREE.Vector3(...tint) } },
-      vertexShader: `${isLeaf ? 'attribute vec2 aL; ' + CARD : 'const vec2 aL = vec2(.75,.5);'} varying vec2 vU, vL; varying vec3 vN; void main(){ vU = uv; vL = aL; vec3 p = position, n = normal; ${isLeaf ? 'vec3 T = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), o = cardOff(T); p += o; n = cardN(n, T, o);' : ''} vN = normalMatrix*n; gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
+      vertexShader: `${isLeaf ? 'attribute vec2 aL; ' + CARD : 'const vec2 aL = vec2(.75,.5);'} varying vec2 vU, vL; varying vec3 vN; void main(){ vU = uv; vL = vec2(aL.x - 2.*step(1.5, aL.x), aL.y); vec3 p = position, n = normal; ${isLeaf ? 'vec3 T = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), o = cardOff(T); p += o; n = cardN(n, T, o);' : ''} vN = normalMatrix*n; gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
       fragmentShader: `uniform sampler2D map; uniform vec3 tint; varying vec2 vU, vL; varying vec3 vN; void main(){ vec4 c = texture2D(map,vU); ${isLeaf ? 'if(c.a<.3 || vL.y > ' + keep.toFixed(3) + ') discard;' : ''} ${normal ? `gl_FragColor = vec4(normalize(vN)*.5+.5, 1.);` : `gl_FragColor = vec4(sqrt(clamp(c.rgb*tint*${isLeaf ? '(.82+.36*vL.y)*(.3+.7*vL.x)' : '.6'},0.,1.)),1.);`} }` });
     const old = this.r.getRenderTarget(), oc = this.r.getClearColor(new THREE.Color()), oa = this.r.getClearAlpha(), ac = this.r.autoClear, sm = this.r.shadowMap.autoUpdate; this.r.setClearColor(0, 0); this.r.autoClear = false; this.r.shadowMap.autoUpdate = false;
     for (const [t, isN] of [[this.atA, false], [this.atN, true]]) {
@@ -153,18 +156,18 @@ export class Forest {
     this.max = 26000; this.ia = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.ib = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.ia.setUsage(THREE.DynamicDrawUsage); this.ib.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iA', this.ia); g.setAttribute('iB', this.ib); g.instanceCount = 0;
     const u = { uSnow: U.uSnow, uCv: U.uCv, uDi: U.uDi, tA: { value: this.atA.texture }, tN: { value: this.atN.texture }, dim: { value: SP.map((_, i) => new THREE.Vector2(this.types[i].w, this.types[i].h)) }, uSunLight: U.uSunLight, uAmb: U.uAmb, gnd: { value: new THREE.Vector3(.5, .47, .35) } }; for (const k of ['uSunDir', 'uSunGlow', 'uHorizon', 'uZenith', 'uFog', 'uGlowAmt']) u[k] = U[k];
     const m = new THREE.ShaderMaterial({ uniforms: u, alphaToCoverage: true, side: THREE.DoubleSide,
-      vertexShader: `attribute vec4 iA, iB; uniform vec2 dim[${SP.length}]; varying float iBx; varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx; void main(){
+      vertexShader: `attribute vec4 iA, iB; uniform vec2 dim[${SP.length}]; varying float iBx; varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx, vNr; void main(){
         vec3 c = iA.xyz; vec3 to = cameraPosition - c; float dist = length(to.xz); vec2 f = to.xz/max(dist,.01); int sp = int(iB.x); vec2 d = dim[sp]*iA.w; float fe = ${(FARD - 70).toFixed(1)} - 380.*fract(iB.y*7.31), sc = 1.-smoothstep(fe-60., fe, dist); /* 나무마다 다른 거리에서 제 키 그대로 옅어진다 */
         vX = vec3(f.y,0.,-f.x); vZ = vec3(f.x,0.,f.y); vec3 p = c + vX*position.x*d.x + vec3(0.,position.y*d.y,0.) + vZ*.4; 
         float a = atan(f.x,f.y) - iB.y; float av = mod(a/6.2831853*${VIEWS}., ${VIEWS}.), v = floor(av); float ty = (float(sp)+.004+position.y*.992)/${SP.length}.; vU = vec2((v + position.x*.496+.5)/${VIEWS}., ty); vU2 = vec2((mod(v+1.,${VIEWS}.) + position.x*.496+.5)/${VIEWS}., ty); vMx = smoothstep(.32,.68,av-v);
-        vRel = p - cameraPosition; vF = smoothstep(${(NEAR - FADE).toFixed(1)}, ${(NEAR - FADE / 2).toFixed(1)}, distance(c, cameraPosition))*sc; vHh = position.y; vTi = vec3(iB.z, iB.w, fract(iB.x)*2.5); iBx = iB.x; gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); if(vF <= 0.) gl_Position = vec4(2.,2.,2.,1.); }`,
-      fragmentShader: `varying float iBx; varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx; uniform sampler2D tA, tN; uniform vec3 uSunLight, uAmb, gnd; uniform float uSnow, uCv, uDi; ${SKY_GLSL}
+        vRel = p - cameraPosition; vNr = 1.-smoothstep(${(NEAR + 10).toFixed(1)}, ${(NEAR + 150).toFixed(1)}, dist); vF = smoothstep(${(NEAR - FADE).toFixed(1)}, ${(NEAR - FADE / 2).toFixed(1)}, distance(c, cameraPosition))*sc; vHh = position.y; vTi = vec3(iB.z, iB.w, fract(iB.x)*2.5); iBx = iB.x; gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); if(vF <= 0.) gl_Position = vec4(2.,2.,2.,1.); }`,
+      fragmentShader: `varying float iBx; varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx, vNr; uniform sampler2D tA, tN; uniform vec3 uSunLight, uAmb, gnd; uniform float uSnow, uCv, uDi; ${SKY_GLSL}
         void main(){ vec4 a = mix(texture2D(tA, vU), texture2D(tA, vU2), vMx); float lod = max(0., log2(length(fwidth(vU)*vec2(${VIEWS * CELLPX}., ${SP.length * CELLPX}.)))); float al = a.a*(1.+lod*.22)*vF; al = smoothstep(.3,.3+max(fwidth(al),.05),al); if(al < (uCv > .5 ? .04 + .92*fract(52.9829189*fract(dot(gl_FragCoord.xy + uDi*5.588238, vec2(.06711056,.00583715)))) : .02)) discard; /* 다중 샘플이 없으면 점묘로 흩어 시간축 필터에 맡긴다 */
-          vec3 alb = a.rgb/max(a.a,.05); alb *= alb*vTi*.86; alb = mix(alb, vec3(dot(alb,vec3(.3,.6,.1))), .10); vec3 tr = mix(vec3(1.2,1.2,.6), vec3(1.05), smoothstep(.5,.8,min(alb.r,min(alb.g,alb.b))/max(max(alb.r,alb.g),.01))); vec4 nt = mix(texture2D(tN,vU), texture2D(tN,vU2), vMx); vec3 n = nt.rgb/max(nt.a,.05)*2.-1.; vec3 N = normalize(vX*n.x + vec3(0.,1.,0.)*n.y + vZ*n.z); alb = mix(alb, vec3(.70,.73,.78), uSnow*smoothstep(.3,.95,N.y)*(iBx < 1. ? .42 : .06));
+          vec3 alb = a.rgb/max(a.a,.05); alb *= alb*vTi*mix(.86, 1., vNr); /* vNr: 실제 모델과 이어지는 거리에서는 모델의 색과 음영을 그대로 따르고, 멀어지며 숲 덩어리의 어둠으로 바뀐다 */ alb = mix(alb, vec3(dot(alb,vec3(.3,.6,.1))), .10*(1.-vNr)); vec3 tr = mix(vec3(1.2,1.2,.6), vec3(1.05), smoothstep(.5,.8,min(alb.r,min(alb.g,alb.b))/max(max(alb.r,alb.g),.01))); vec4 nt = mix(texture2D(tN,vU), texture2D(tN,vU2), vMx); vec3 n = nt.rgb/max(nt.a,.05)*2.-1.; vec3 N = normalize(vX*n.x + vec3(0.,1.,0.)*n.y + vZ*n.z); alb = mix(alb, vec3(.70,.73,.78), uSnow*smoothstep(.3,.95,N.y)*(iBx < 1. ? .42 : .06));
           float nl = dot(N,uSunDir), wrap = clamp(nl*.72+.28,0.,1.); vec3 V = normalize(-vRel); float back = pow(max(dot(-V,uSunDir),0.),3.);
-          float self = mix(.42, 1., smoothstep(.12,.75,vHh)); // 이웃 나무에 가려지는 아랫부분
-          vec3 c = alb*uSunLight*.3183*self*(wrap*.88 + tr*(clamp(-nl*.6+.35,0.,1.)*.34 + back*.8)*.8);
-          c += alb*mix(uAmb*gnd, uAmb, N.y*.5+.5)*1.9*.3183*mix(.5,1.,self); gl_FragColor = vec4(applyFog(c, cameraPosition, vRel), al); }` });
+          float self = mix(mix(.42, 1., smoothstep(.12,.75,vHh)), mix(.80, .97, smoothstep(.2,.7,vHh)), vNr); // 이웃 나무에 가려지는 아랫부분
+          vec3 c = alb*uSunLight*.3183*self*(wrap*.88 + tr*(clamp(-nl*.6+.35,0.,1.)*mix(.34,.55,vNr) + back*.8)*mix(.8,1.,vNr));
+          c += alb*mix(vec3(1.), vec3(.97,1.,.80), vNr)*mix(uAmb*gnd, uAmb, N.y*.5+.5)*1.9*.3183*mix(.5,1.,self); gl_FragColor = vec4(applyFog(c, cameraPosition, vRel), al); }` });
     this.imp = new THREE.Mesh(g, m); this.imp.frustumCulled = false; this.scene.add(this.imp);
   }
   /* 타일 방식 GPU(폰)는 구멍 뚫린 잎을 불투명한 것보다 나중에 그려야 가려진 픽셀을 건너뛴다 */

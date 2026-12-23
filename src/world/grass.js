@@ -49,7 +49,7 @@ const mat = (h, flower, far, ts = 0, te = 0, kind = 'grass') => hook(new THREE.M
 
 const CS = 16;
 export class Grass {
-  constructor(scene, density = 1) { this.reach = 1; this.tier = TIER;
+  constructor(scene, density = 1) { this.reach = 1; this.tier = TIER; this.tierTo = null;
     this.density = density; this.cache = new Map(); const C = clumps(), cfg = { grass: [.35, 0, 58, 20000], tall: [.22, 0, 74, 9000], rice: [.3, 0, 92, 26000], cosmos: [.16, 1, 80, 3600], reed: [.06, 0, 100, 1800], daisy: [.3, 1, 48, 2400], grassL: [.35, 0, 58, 20000], tallL: [.22, 0, 74, 12000], riceL: [.3, 0, 92, 30000], riceF: [.3, 0, 92, 30000], tallF: [.22, 0, 74, 12000] };
     this.names = Object.keys(cfg); this.base = 6; this.tiers = { 0: [[0, 0, 15], [6, 15, 0]], 1: [[1, 0, 20], [7, 20, 38], [10, 38, 0]], 2: [[2, 0, 16], [8, 16, 34], [9, 34, 0]], 3: [[3, 0, 0]], 4: [[4, 0, 0]], 5: [[5, 0, 0]] }; this.R = 112; const win = {}; for (const q in this.tiers) for (const [k, a, b] of this.tiers[q]) win[k] = [a, b]; /* 가까이·중간·멀리 모델 */ this.types = this.names.map((k) => { const [h, f, far, max] = cfg[k], src = C[k].geo(), g = new THREE.InstancedBufferGeometry(); for (const a in src.attributes) g.setAttribute(a, src.attributes[a]); g.setIndex(src.index); const mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; }; const A = mk(), B = mk(); g.setAttribute('iA', A); g.setAttribute('iB', B); g.instanceCount = 0; const m = new THREE.Mesh(g, mat(h, f, far, ...win[this.names.indexOf(k)], k.replace(/[LF]$/, ''))); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = -2; scene.add(m); return { A, B, g, max, far, m, tris: src.index.count / 3 }; });
     this.order = []; const R = Math.ceil(this.R / CS); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = Math.hypot(i, j) * CS; if (d < this.R + 12) this.order.push([i, j, d]); } this.order.sort((a, b) => a[2] - b[2]); this.last = V(1e9, 0, 0); this.ld = V(0, 0, 0); this.d = V(0, 0, 0);
@@ -69,6 +69,7 @@ export class Grass {
   }
   prewarm(x, z, budget = 1e9) { const cx = Math.floor(x / CS), cz = Math.floor(z / CS), t0 = performance.now(); for (const [i, j] of this.order) { if (this.cache.has((cx + i) + ',' + (cz + j))) continue; this.chunk(cx + i, cz + j); if (performance.now() - t0 > budget) return false; } return true; }
   update(cam, frustum) {
+    if (this.tierTo !== null) TIER.value += Math.max(-.002, Math.min(.002, this.tierTo - TIER.value));
     REACH.value += Math.max(-.004, Math.min(.004, this.reach - REACH.value)); // 줄일 때도 서서히
     const p = cam.position; cam.getWorldDirection(this.d); if (!this.prewarm(p.x, p.z, 2.2)) this.last.x = 1e9; if (this.last.distanceToSquared(p) < 1 && this.ld.dot(this.d) > .9994) return; this.last.copy(p); this.ld.copy(this.d); const n = this.types.map(() => 0), cx = Math.floor(p.x / CS), cz = Math.floor(p.z / CS), re = Math.max(REACH.value, this.reach), tq = TIER.value;
     // ys는 내림차순: y > v인 개수

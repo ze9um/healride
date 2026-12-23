@@ -1,6 +1,7 @@
 // 먼 나무 그림자: 태양에서 본 나무 실루엣 카드(나무당 삼각형 2개)를 넓은 지도에 그려 두고,
 // 가까운 그림자맵이 끝나는 곳부터 이어받는다. 카메라가 몇 미터 움직였을 때만 다시 그린다.
 import * as THREE from 'three';
+import { PHONE } from '../core/phone.js';
 import { U } from './atmosphere.js';
 const RF = 150, RES = 1024, MAX = 9000;
 export class FarShade {
@@ -26,9 +27,10 @@ export class FarShade {
 /** 자전거 전용 그림자 지도. 자전거와 함께 움직이므로 달려도 윤곽이 칸에 걸려 떨리지 않는다 */
 const BR = 1.3, BN = 160;
 export class BikeShade {
-  constructor(renderer) { this.r = renderer; this.rt = new THREE.WebGLRenderTarget(BN, BN, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; this.cam = new THREE.Camera(); this.c = new THREE.Color(); this.v = new THREE.Vector3(); U.tBS.value = this.rt.texture; }
+  constructor(renderer) { this.r = renderer; this.every = PHONE ? 2 : 1; this.n = 9; this.was = null; this.rt = new THREE.WebGLRenderTarget(BN, BN, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; this.cam = new THREE.Camera(); this.c = new THREE.Color(); this.v = new THREE.Vector3(); U.tBS.value = this.rt.texture; }
   update(root, m) {
     if (!m) return; if (this.scene.children[0] !== m) { this.scene.clear(); this.scene.add(m); } const u = m.material.uniforms, X = u.X.value, Y = u.Y.value, Z = u.Z.value, C = u.C.value; U.basis.extractBasis(X, Y, Z); this.v.copy(root.position); this.v.y += .85; C.set(X.dot(this.v), Y.dot(this.v), Z.dot(this.v)); m.matrixWorld.copy(root.matrixWorld); U.uBS.value.set(C.x, C.y, .5 / BR, C.z);
+    if (++this.n < this.every && this.was === m) return; this.n = 0; this.was = m; // 지도는 자전거에 붙어 다니므로 몇 프레임 묵은 자세여도 자리는 어긋나지 않는다
     const r = this.r, old = r.getRenderTarget(), oa = r.getClearAlpha(); r.getClearColor(this.c); r.setClearColor(0, 0); r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.cam); r.setRenderTarget(old); r.setClearColor(this.c, oa);
   }
 }
