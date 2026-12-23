@@ -215,7 +215,8 @@ export class Forest {
   }
   prewarm(x, z, budgetMs = 1e9) { // 카메라 주변 청크를 가까운 순서로 생성
     const CS = this.CS, R = Math.ceil(FARD / CS), cx = Math.floor(x / CS), cz = Math.floor(z / CS); if (!this.order) { this.order = []; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = Math.hypot(i, j) * CS; if (d < FARD + CS * .5) this.order.push([i, j, d]); } this.order.sort((p, q) => p[2] - q[2]); }
-    const t0 = performance.now(); for (const [i, j] of this.order) { if (this.chunks.has((cx + i) + ',' + (cz + j))) continue; this.chunk(cx + i, cz + j); if (performance.now() - t0 > budgetMs) return false; } return true;
+    const at = cx * 65536 + cz; if (this.warm === at) return true;
+    const t0 = performance.now(); for (const [i, j] of this.order) { if (this.chunks.has((cx + i) + ',' + (cz + j))) continue; this.chunk(cx + i, cz + j); if (performance.now() - t0 > budgetMs) return false; } this.warm = at; return true;
   }
   update(cam, frustum, sun) {
     const p = cam.position, d = cam.getWorldDirection(this.tmpV); if (!this.prewarm(p.x, p.z, 1.6)) this.last.x = 1e9; if (this.last.distanceToSquared(p) < 1.4 && this.lastDir.dot(d) > .9994) return; this.last.copy(p); this.lastDir.copy(d);

@@ -1,12 +1,14 @@
 // 도로 띠, 다리, 가드레일, 하천 수면
 import * as THREE from 'three';
+import { addIndex, useLods } from '../render/lod.js';
+import { PHONE } from '../core/phone.js';
 import { ditches, DITCH, STOPS, stopAt, halfAt, canon, underRail, branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, streams, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
 import { hook, U, SKY_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { S } from './season.js';
 import { rng, smooth } from '../core/noise.js';
 
-const LAT = [-7.2, -5.6, -4.3, -3.66, -3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6, 3.66, 4.3, 5.6, 7.2];
+const LATF = [0, 3.6, 4.3, 5.6, 7.2], LAT = [-7.2, -5.6, -4.3, -3.66, -3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6, 3.66, 4.3, 5.6, 7.2];
 /* 중앙선: 0 점선, 1 실선 1줄, 2 실선 2줄(급커브) */
 function centerType(s) { let k = 0; for (let d = -60; d <= 60; d += 12) k = Math.max(k, Math.abs(curvature(s + d))); return k > .0095 ? 2 : k > .0042 || onBridge(s, 30) ? 1 : 0; }
 
@@ -89,8 +91,9 @@ export function buildRoad(scene) {
       }
       if (r) for (let k = 0; k < W - 1; k++) { const a = (r - 1) * W + k, b = a + W; ix.push(a, a + 1, b, a + 1, b + 1, b); }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setAttribute('aJ', new THREE.Float32BufferAttribute(aj, 1)); g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mats[aj.some((v) => v % 1000 < 50) ? 1 : 0]); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1.5; group.add(m);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setAttribute('aJ', new THREE.Float32BufferAttribute(aj, 1)); g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); g.computeBoundingSphere(); g.computeBoundingBox();
+    /* 멀어지면 줄과 칸을 건너뛴다. 노면 표시는 좌표로 그리므로 달라지지 않는다 */ if (len > 7) for (const [st, keep] of [[2, (k) => COL[k][1] || LATF.includes(Math.abs(COL[k][0]))], [4, (k) => !COL[k][1] && LATF.includes(Math.abs(COL[k][0]))]]) { const cs = COL.map((_, k) => k).filter((k) => keep(k) || k === 0 || k === W - 1), ex = []; for (let r = 0; r < len; r += st) { const e = Math.min(len, r + st); for (let q = 0; q < cs.length - 1; q++) { const a = r * W + cs[q], a1 = r * W + cs[q + 1], b = e * W + cs[q], b1 = e * W + cs[q + 1]; ex.push(a, a1, b, a1, b1, b); } } addIndex(g, ex); }
+    const m = new THREE.Mesh(g, mats[aj.some((v) => v % 1000 < 50) ? 1 : 0]); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1.5; m.userData.far = PHONE ? 1600 : 2600; if (g.userData.lv) useLods(m, (c) => { const d = g.boundingBox.distanceToPoint(c.position); return d > 380 ? 2 : d > 110 ? 1 : 0; }); group.add(m);
   }
   scene.add(group); return group;
 }

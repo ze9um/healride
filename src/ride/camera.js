@@ -14,7 +14,9 @@ export class CamRig {
   update(dt, r, snap) {
     const L = this.look; this.t += dt; if (!L.drag) L.idle += dt; if (L.idle > 3.5) { const k = 1 - Math.exp(-dt * .9); L.ty = Math.atan2(Math.sin(L.ty), Math.cos(L.ty)); L.ty -= L.ty * k; L.tp -= L.tp * k; }
     const kl = 1 - Math.exp(-dt * 11); L.yaw += (L.ty - L.yaw) * kl; L.pitch += (L.tp - L.pitch) * kl; const cam = this.cam, calm = this.calm, buzz = calm ? 0 : Math.min(1, r.v / 9), ef = calm ? 0 : r.effort;
-    if (this.fp) {
+    if (this.stand) { // 길가에 세워 둔 카메라가 지나가는 자전거를 따라 돈다
+      const S = this.stand, tx = r.x, ty = r.y + 1.02, tz = r.z, d = Math.hypot(tx - S.x, ty - S.y, tz - S.z); cam.position.set(S.x, S.y, S.z); cam.up.set(0, 1, 0); cam.lookAt(tx, ty, tz); cam.fov = clamp(2 * Math.atan(2.3 / d) * 57.3, 15, 50); this.yaw = null;
+    } else if (this.fp) {
       const bob = Math.sin(r.phase * 2) * .006 * ef, sway = Math.sin(r.phase) * .009 * ef, vib = snoise(this.t * 9, 1) * .0022 * buzz, h = 1.61 + bob + vib, sl = Math.sin(r.lean * .85);
       const rx = Math.cos(r.yaw), rz = -Math.sin(r.yaw), fx = -Math.sin(r.yaw), fz = -Math.cos(r.yaw), o = .15 + .16 * (this.fwd = smooth(Math.max(-L.pitch / .4, Math.abs(Math.atan2(Math.sin(L.yaw), Math.cos(L.yaw))) / .7))); /* 고개를 숙이거나 돌리면 눈이 앞으로 나가 어깨가 뒤로 빠진다. */ /* 눈은 실제 머리 자리에 둔다. 어깨와 소매가 화면 아래 모서리로 들어온다 */ cam.position.set(r.x + rx * (sl * h + sway) + fx * o, r.y + h * Math.cos(r.lean) + o * Math.sin(r.pitch), r.z + rz * (sl * h + sway) + fz * o);
       const turn = clamp(curvature(r.s + 9) * 7, -.13, .13); this.ft = lerp(this.ft ?? turn, turn, 1 - Math.exp(-dt * 2)); cam.rotation.order = 'YXZ'; cam.rotation.y = r.yaw + L.yaw - this.ft; cam.rotation.x = clamp(r.pitch - (calm ? .49 : .56) + L.pitch + vib * .8, -1.35, 1.2); cam.rotation.z = calm ? 0 : -r.lean * .55 + sway * .35; cam.fov += ((cam.aspect < .8 ? 84 : 76) + (calm ? -1 : Math.min(r.v, 14) * .5) - cam.fov) * (snap ? 1 : 1 - Math.exp(-dt * 6)); this.yaw = null;
