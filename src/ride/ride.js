@@ -1,0 +1,31 @@
+// 주행 물리: 도로 좌표계(s, lat, psi)에서 힘의 평형으로 적분한다
+import { frame, roadY, grade, curvature, wrapS, LENGTH, ROAD_HALF, stripDrop } from '../world/route.js';
+import { clamp, lerp } from '../core/noise.js';
+const G = 9.81, MASS = 82, CRR = .0055, CDA = .38, RHO = 1.2, WB = 1.0;
+export class Ride {
+  constructor(s = 120) { Object.assign(this, { s, lat: 1.75, psi: 0, v: 5.5, steer: 0, lean: 0, dist: 0, auto: true, power: 0, brake: 0, cadence: 0, effort: 0, coasting: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: {}, acc: 0, si: 0, off: 0 }); this.place(); }
+  static LANE = 1.75;
+  sub(dt, inp) {
+    const g = grade(this.s), k = curvature(this.s); let pw = 0, br = 0, target; const st = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); this.si += (st - this.si) * (1 - Math.exp(-dt * (st ? 2.6 : 4.5))); // 키 입력을 손목 움직임처럼 천천히 싣는다
+    if (this.auto) {
+      // 앞쪽 곡률과 경사를 미리 보고 속도를 고른다
+      let kmax = 0; for (let d = 0; d < 45; d += 7) kmax = Math.max(kmax, Math.abs(curvature(this.s + d))); const want = Math.min(Math.sqrt(1.9 / Math.max(kmax, .002)), 9.2 - clamp(g, 0, .06) * 44 + clamp(-g, 0, .06) * 40 + (inp.up ? 2.2 : 0)); this.off += (st * (st > 0 ? 1 : 1.25) - this.off) * (1 - Math.exp(-dt * 1.6)); // 자동 운전 중 키는 잠깐 거드는 역할만 한다
+      const e = want - this.v; pw = e > -.35 ? clamp(70 + e * 170 + g * MASS * G * this.v * .8, 0, 390) : 0; if (g < -.022 && this.v > 6) pw = 0; br = e < -.9 ? clamp((-e - .9) * .5, 0, .45) : 0; if (inp.down) { pw = 0; br = .45; }
+      const look = 5 + this.v * .9, ks = curvature(this.s + look * .55), lane = Ride.LANE - clamp(ks * 22, -.35, .35) * -1 * .6 + this.off; const psiWant = clamp((lane - this.lat) * .16, -.12, .12); target = Math.atan(WB * (k / (1 - k * this.lat) + (psiWant - this.psi) * 1.5 / Math.max(this.v, 2)));
+    } else {
+      // 키는 핸들 각도가 아니라 옆으로 움직이는 속도를 정한다. 놓으면 도로 방향으로 돌아온다
+      pw = inp.up ? 340 : 0; br = inp.down ? .62 : 0; const lim = ROAD_HALF - .3, sg = Math.sign(this.si), out = Math.abs(this.lat) - lim;
+      let vy = this.si * 1.7 * (sg === Math.sign(this.lat) ? clamp(-out / 1.1) : 1); if (out > 0) { vy -= Math.sign(this.lat) * out * 1.2; br = Math.max(br, out > .4 ? .06 : 0); }
+      target = Math.atan(WB * (k / (1 - k * this.lat) + (clamp(vy / Math.max(this.v, 2.5), -.3, .3) - this.psi) * 2 / Math.max(this.v, 2)));
+    }
+    this.power = lerp(this.power, pw, 1 - Math.exp(-dt * 2.6)); this.brake = lerp(this.brake, br, 1 - Math.exp(-dt * 9)); const v = this.v, drive = Math.min(this.power / Math.max(v, 1.6), 150);
+    let a = (drive - .5 * RHO * CDA * v * v - (v > .05 ? CRR * MASS * G : 0)) / MASS - G * Math.sin(Math.atan(g)) - this.brake * G * .55; if (v < .3 && a < 0) { a = 0; this.v = Math.max(0, v - dt * .5); } // 정지 시 뒤로 밀리지 않게 발을 딛는다
+    this.v = clamp(this.v + a * dt, 0, 17); this.acc = a; this.steer += (target - this.steer) * (1 - Math.exp(-dt * 5.5));
+    const c = Math.cos(this.psi), si = Math.sin(this.psi), ds = this.v * c / (1 - k * this.lat) * dt; this.s = wrapS(this.s + ds); this.dist += this.v * dt; this.lat += this.v * si * dt; const kap = Math.tan(this.steer) / WB; this.psi = clamp(this.psi + (this.v * kap) * dt - k * ds, -.7, .7);
+    const LM = ROAD_HALF + .55; if (Math.abs(this.lat) > LM) { this.lat = Math.sign(this.lat) * LM; if (Math.sign(this.psi) === Math.sign(this.lat)) this.psi *= .5; }
+    const ln = Math.atan(this.v * this.v * kap / G); this.lean += (clamp(ln, -.6, .6) - this.lean) * (1 - Math.exp(-dt * 6));
+    this.coasting = this.power < 22 && this.v > 1; const cad = this.coasting || this.power < 22 ? 0 : clamp(this.v / 5.6, .55, 1) * 8.4 * (.85 + .15 * clamp(this.power / 260)); this.cadence += (cad - this.cadence) * (1 - Math.exp(-dt * 5)); if (this.cadence < .15 && !cad) this.cadence = 0; this.effort = clamp(this.power / 300) * (this.cadence > 0 ? 1 : 0);
+  }
+  step(dt, inp) { let n = Math.max(1, Math.ceil(dt / .02)); n = Math.min(n, 200); for (let i = 0; i < n; i++) this.sub(dt / n, inp); this.place(); }
+  place() { const f = frame(this.s, this.f); this.x = f.x + f.rx * this.lat; this.z = f.z + f.rz * this.lat; this.y = f.y + stripDrop(Math.abs(this.lat)) + .004; this.yaw = f.yaw - this.psi; this.pitch = Math.atan(f.grade); }
+}

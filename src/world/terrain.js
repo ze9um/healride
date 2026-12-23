@@ -1,0 +1,100 @@
+// 지형 타일: 도로 근처 2 m, 중간 4 m, 원경 8 m, 외곽 산맥 링
+import * as THREE from 'three';
+import { height, mask, field, WORLD, PAD } from './route.js';
+import { hook, U } from '../render/atmosphere.js';
+import { T } from '../core/assets.js';
+
+export const CROP_GLSL = /* glsl */`
+vec3 cropColor(float r){ // 벼 익은 정도와 밭 종류
+  vec3 gold = mix(vec3(.40,.36,.085), vec3(.62,.42,.10), smoothstep(.0,.45,r)); 
+  if(r > .74) return r > .87 ? vec3(.17,.27,.07) : vec3(.30,.215,.12);
+  return gold; }`;
+const B0 = 250, B1 = 292; // 성긴 타일과 촘촘한 타일이 점묘로 섞이는 거리
+export const CAN = { value: new THREE.Vector3(1, 1, 1) }; // 먼 숲 지형 색을 나무 판 색에 맞추는 배율
+export function terrainMaterial(k = 0) {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  return hook(m, (sh) => {
+    Object.assign(sh.uniforms, { uCan: CAN, tG: { value: T.grass }, tD: { value: T.grass_dry }, tS: { value: T.dirt }, tR: { value: T.rock }, tV: { value: T.gravel }, tC: { value: T.canopy }, tCn: { value: T.canopy_n }, tN: { value: T.noise } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aM; varying vec4 vM; varying vec3 vW; varying vec3 vNw;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vM = aM; vW = position; vNw = normal; { float d = distance(position, cameraPosition); transformed.y += 8.*smoothstep(.55,.95,aM.x)*smoothstep(380.,800.,d); } // 먼 숲은 지형 자체를 수관 높이로 올려, 나무가 사라져도 능선이 그대로다');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec4 vM; varying vec3 vW; varying vec3 vNw; uniform float uWet; uniform vec3 uCan; uniform sampler2D tG,tD,tS,tR,tV,tC,tCn,tN; vec3 gNp; float gAO; ${CROP_GLSL}
+      vec3 triRock(vec3 p, vec3 n){ vec3 w = abs(n); w /= w.x+w.y+w.z; return texture2D(tR,p.zy*.16).rgb*w.x + texture2D(tR,p.xz*.16).rgb*w.y + texture2D(tR,p.xy*.16).rgb*w.z; }`)
+      .replace('#include <map_fragment>', `
+      { float dist = length(vAtm); ${k ? `float bt = smoothstep(${B0}., ${B1}., dist); if(${k === 1 ? 'bt > ditherT()' : 'bt <= ditherT()'}) discard;` : ''} vec2 p = vW.xz; vec3 nz = texture2D(tN, p*.0031).rgb, nz2 = texture2D(tN, p*.021).rgb; gNp = vec3(0.); gAO = 1.;
+        float near = 1. - smoothstep(25., 140., dist);
+        vec3 g1 = texture2D(tG, p*.37).rgb, g2 = texture2D(tD, p*.29 + .3).rgb, g3 = texture2D(tG, p*.043).rgb;
+        vec3 grass = mix(g1*vec3(1.35,1.12,.9), g2*vec3(1.75,1.55,1.05), smoothstep(.36,.62, nz2.r*.6+nz.g*.4)); grass = mix(grass, grass*(.55+g3*2.4), .45); grass *= .78+.5*nz.r; { float far1 = smoothstep(35.,110.,dist); float tuft2 = texture2D(tN, p*.11).g, tuft3 = texture2D(tN, p*.043+.5).r; vec3 dryc = vec3(dot(grass,vec3(.5)))*vec3(1.75,1.38,.62); grass = mix(grass, dryc, smoothstep(.42,.62,tuft3*.6+tuft2*.4)*.62*(.35+.65*far1)); grass *= mix(1., .55+.9*tuft2, far1); }
+        vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.25,1.12,.95);
+        // 숲 바닥: 낙엽과 흙
+        vec3 litter = soil*mix(vec3(.72,.62,.46), vec3(1.25,.85,.45), smoothstep(.45,.7,nz2.g)); litter = mix(litter, grass*.7, smoothstep(.52,.68,nz2.b)*.7);
+        vec3 col = grass; float fo = vM.x;
+        col = mix(col, litter, smoothstep(.25,.75,fo));
+        // 논밭
+        if(vM.y > .02){ vec2 q = vec2(p.x*${PAD.c.toFixed(6)}+p.y*${PAD.s.toFixed(6)}, -p.x*${PAD.s.toFixed(6)}+p.y*${PAD.c.toFixed(6)}); vec2 cs = vec2(${PAD.w}., ${PAD.h}.), u = fract(q/cs)*cs; vec2 e2 = min(u, cs-u); float e = min(e2.x,e2.y);
+          float row = sin(q.y*20.94)*.5+.5; float rowA = 1.-smoothstep(12.,60.,dist); vec3 crop = cropColor(vM.w); float tuft = texture2D(tN, q*.35).g;
+          crop *= .72 + .5*tuft; crop *= mix(1., .55+.6*row, rowA*.8); crop *= .86+.3*nz2.r; 
+          if(vM.w > .74 && vM.w < .87) crop = mix(crop, soil*1.2, .5*(1.-row));
+          float bund = 1.-smoothstep(.75+.35*nz2.g, 1.15+.35*nz2.g, e); vec3 pc = mix(crop, grass*.95, bund); pc *= 1. - .45*(smoothstep(1.,1.3,e)-smoothstep(1.3,2.2,e))*near;
+          col = mix(col, pc, smoothstep(.35,.65,vM.y)); }
+        // 강자갈과 젖은 가장자리
+        vec3 gv = texture2D(tV, p*.42).rgb; gv = mix(gv, texture2D(tV, p*.13).rgb, .4)*1.05; col = mix(col, gv, smoothstep(.35,.7, vM.z + (nz2.r-.5)*.5));
+        float steep = 1.-vNw.y; float rk = smoothstep(.3,.42, steep + (nz2.g-.5)*.16)*(1.-smoothstep(150.,500.,dist)*fo); if(rk>.01) col = mix(col, triRock(vW, vNw)*vec3(1.5,1.38,1.2), rk);
+        // 원경 숲: 수관 텍스처로 전환
+        float far = smoothstep(60.,240.,dist)*smoothstep(.35,.7,fo);
+        if(far > .01){ vec2 cp = p/72.; vec3 c0 = texture2D(tC, cp).rgb; c0 *= c0; vec3 c1 = texture2D(tC, cp*.37+.2).rgb; c1 *= c1; vec3 cc = mix(c0, c1, .25); 
+          float pine = smoothstep(.45,.62, nz.b); cc = mix(cc*vec3(1.02,1.04,.95), vec3(.075,.115,.055)*(cc.g*7.), pine*.62); cc *= .8+.45*nz.r; cc = mix(cc, vec3(cc.g*1.35,cc.g*.98,cc.g*.38), smoothstep(.56,.72,nz.g)*.4); cc *= uCan;
+          vec3 cn = texture2D(tCn, cp).rgb*2.-1.; float nf = 1.-smoothstep(900.,3200.,dist); gNp = vec3(cn.x, 0., -cn.y)*far*(.35+.65*nf)*1.1; col = mix(col, cc, far); }
+        gAO = mix(1., .52, smoothstep(.4,.9,fo)*(1.-far)*smoothstep(150.,230.,dist)); // 그림자맵 밖 숲 그늘
+        diffuseColor.rgb = col*mix(1.,.74,uWet); }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + mat3(viewMatrix)*gNp);')
+      .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= gAO; reflectedLight.indirectDiffuse *= mix(1., gAO, .5) * mix(1., .72, smoothstep(.4,.9,vM.x));');
+  }, 'terrain' + k);
+}
+function tile(x0, z0, size, cell, sink = 0) {
+  const n = Math.round(size / cell), w = n + 3, H = new Float32Array(w * w), Mk = new Float32Array(w * w * 4);
+  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+    const x = x0 + (i - 1) * cell, z = z0 + (j - 1) * cell, k = j * w + i; H[k] = height(x, z);
+    if (sink && mask.road < cell * 1.6) H[k] -= sink; Mk[k * 4] = mask.forest; Mk[k * 4 + 1] = mask.paddy; Mk[k * 4 + 2] = mask.gravel; Mk[k * 4 + 3] = 0;
+  }
+  // 스커트 한 줄 포함 (LOD 틈 방지)
+  const m = n + 3, pos = new Float32Array(m * m * 3), nor = new Float32Array(m * m * 3), am = new Uint8Array(m * m * 4), idx = m * m > 65535 ? new Uint32Array((m - 1) ** 2 * 6) : new Uint16Array((m - 1) ** 2 * 6);
+  let q = 0;
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+    const ci = Math.min(n, Math.max(0, i - 1)), cj = Math.min(n, Math.max(0, j - 1)), sk = ci !== i - 1 || cj !== j - 1, k = (cj + 1) * w + ci + 1, a = (j * m + i);
+    pos[a * 3] = x0 + ci * cell; pos[a * 3 + 1] = H[k] - (sk ? cell * .9 + .5 : 0); pos[a * 3 + 2] = z0 + cj * cell;
+    const nx = H[k - 1] - H[k + 1], nz = H[k - w] - H[k + w], ny = 2 * cell, l = Math.hypot(nx, ny, nz); nor[a * 3] = nx / l; nor[a * 3 + 1] = ny / l; nor[a * 3 + 2] = nz / l;
+    for (let c = 0; c < 3; c++) am[a * 4 + c] = Math.round(Mk[k * 4 + c] * 255); am[a * 4 + 3] = Math.round(padR(pos[a * 3], pos[a * 3 + 2]) * 255);
+    if (i < m - 1 && j < m - 1) { idx[q++] = a; idx[q++] = a + m; idx[q++] = a + 1; idx[q++] = a + 1; idx[q++] = a + m; idx[q++] = a + m + 1; }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aM', new THREE.BufferAttribute(am, 4, true)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere(); return g;
+}
+import { paddyAt } from './route.js';
+const _pd = {}; const padR = (x, z) => { const p = paddyAt(x, z, _pd); return p ? p.r : 0; };
+
+export class Terrain {
+  constructor() { this.group = new THREE.Group(); this.can = CAN; this.mat = terrainMaterial(); this.matN = terrainMaterial(1); this.matF = terrainMaterial(2); this.nodes = []; }
+  async build(yieldFn) {
+    const S = 256, f = {}, n = WORLD / S; let done = 0;
+    const mk = (g, p) => { const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; p.add(m); return m; };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = i * S - WORLD / 2, z = j * S - WORLD / 2, node = { cx: x + S / 2, cz: z + S / 2, lo: mk(tile(x, z, S, 8, 1.6), this.group), hi: null };
+      let close = false; for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) close ||= Math.abs(field(x + a * 64, z + b * 64, f).d) < 150;
+      if (close) { node.hi = new THREE.Group(); this.group.add(node.hi);
+        for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { let near = false; const X = x + a * 128, Z = z + b * 128; for (let c = 0; c <= 4; c++) for (let d = 0; d <= 4; d++) near ||= Math.abs(field(X + c * 32, Z + d * 32, f).d) < 52; mk(tile(X, Z, 128, near ? 2 : 4, near ? 0 : .6), node.hi); } }
+      this.nodes.push(node); if (++done % 6 === 0) await yieldFn(done / (n * n));
+    }
+    // 외곽 산맥: 바깥으로 갈수록 성긴 극좌표 링
+    const A = 900, R = 84, pos = [], nor = [], am = [], ix = [], hh = (x, z) => height(x, z);
+    for (let r = 0; r <= R; r++) { const rad = r === 0 ? 1960 : 1960 * Math.pow(15600 / 1960, r / R);
+      for (let a = 0; a <= A; a++) { const t = a / A * Math.PI * 2; let x = Math.sin(t) * rad, z = Math.cos(t) * rad; const e = 34 + rad * .006, h = hh(x, z), fo = mask.forest; const nx = hh(x - e, z) - hh(x + e, z), nz = hh(x, z - e) - hh(x, z + e), l = Math.hypot(nx, nz, 2 * e);
+        const inside = Math.max(Math.abs(x), Math.abs(z)) < WORLD / 2 - 40; pos.push(x, h - (inside ? 14 : 0), z); nor.push(nx / l, 2 * e / l, nz / l); am.push(fo * 255, 0, 0, 0); } if (r % 6 === 0) await yieldFn(1); }
+    for (let r = 0; r < R; r++) for (let a = 0; a < A; a++) { const k = r * (A + 1) + a; ix.push(k, k + 1, k + A + 1, k + 1, k + A + 2, k + A + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aM', new THREE.BufferAttribute(new Uint8Array(am), 4, true)); g.setIndex(ix);
+    { const p = g.index.array; const a = new THREE.Vector3(pos[p[0] * 3], pos[p[0] * 3 + 1], pos[p[0] * 3 + 2]), b = new THREE.Vector3(pos[p[1] * 3], pos[p[1] * 3 + 1], pos[p[1] * 3 + 2]), c = new THREE.Vector3(pos[p[2] * 3], pos[p[2] * 3 + 1], pos[p[2] * 3 + 2]); if (b.sub(a).cross(c.sub(a)).y < 0) for (let i = 0; i < p.length; i += 3) { const t = p[i]; p[i] = p[i + 1]; p[i + 1] = t; } }
+    // 방향별로 나눠 등 뒤의 산은 그리지 않는다
+    const SEC = 15, per = A / SEC, all = g.index.array; for (let s = 0; s < SEC; s++) { const part = []; for (let r = 0; r < R; r++) for (let k = (r * A + s * per) * 6, e = k + per * 6; k < e; k++) part.push(all[k]); const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(part); const bs = new THREE.Box3(), v = new THREE.Vector3(); for (const k of part) bs.expandByPoint(v.fromArray(pos, k * 3)); h.boundingSphere = bs.getBoundingSphere(new THREE.Sphere()); h.boundingBox = bs; mk(h, this.group); }
+  }
+  update(x, z) { const e = Math.min(1, Math.max(0, (U.uSunDir.value.y - .27) / .4)); CAN.value.set(1 + .8 * e, 1 + .75 * e, 1 + .3 * e); for (const n of this.nodes) { if (!n.hi) continue; const ax = Math.abs(n.cx - x), az = Math.abs(n.cz - z), d0 = Math.hypot(Math.max(0, ax - 128), Math.max(0, az - 128)), d1 = Math.hypot(ax + 128, az + 128, 120), st = d1 < B0 ? 1 : d0 > B1 ? 2 : 3; if (n.st === st) continue; n.st = st;
+    n.hi.visible = st !== 2; n.lo.visible = st !== 1; n.lo.material = st === 3 ? this.matF : this.mat; for (const m of n.hi.children) m.material = st === 3 ? this.matN : this.mat; } }
+}

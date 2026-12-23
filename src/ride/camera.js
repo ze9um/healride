@@ -1,0 +1,26 @@
+import * as THREE from 'three';
+import { ground, frame, curvature } from '../world/route.js';
+import { clamp, lerp, snoise } from '../core/noise.js';
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+export class CamRig {
+  constructor(dom, aspect) {
+    this.cam = new THREE.PerspectiveCamera(56, aspect, .12, 24000); this.fp = false; this.look = { yaw: 0, pitch: 0, ty: 0, tp: 0, idle: 9, drag: false }; this.yaw = null; this.t = 0; this.pos = V(0, 0, 0); this.back = 4.3; this.zoom = 1; let px, py;
+    dom.addEventListener('pointerdown', (e) => { this.look.drag = true; px = e.clientX; py = e.clientY; dom.setPointerCapture(e.pointerId); dom.classList.add('drag'); });
+    dom.addEventListener('pointermove', (e) => { if (!this.look.drag) return; this.look.ty -= (e.clientX - px) * .0042; this.look.tp = clamp(this.look.tp - (e.clientY - py) * .003, -.7, .6); px = e.clientX; py = e.clientY; this.look.idle = 0; });
+    const up = () => { this.look.drag = false; dom.classList.remove('drag'); }; dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up);
+    dom.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom = clamp(this.zoom * Math.exp(e.deltaY * .0009), .65, 2.1); }, { passive: false });
+  }
+  update(dt, r, snap) {
+    const L = this.look; this.t += dt; if (!L.drag) L.idle += dt; if (L.idle > 3.5) { const k = 1 - Math.exp(-dt * .9); L.ty = Math.atan2(Math.sin(L.ty), Math.cos(L.ty)); L.ty -= L.ty * k; L.tp -= L.tp * k; }
+    const kl = 1 - Math.exp(-dt * 11); L.yaw += (L.ty - L.yaw) * kl; L.pitch += (L.tp - L.pitch) * kl; const cam = this.cam, buzz = Math.min(1, r.v / 9);
+    if (this.fp) {
+      const bob = Math.sin(r.phase * 2) * .006 * r.effort, sway = Math.sin(r.phase) * .009 * r.effort, vib = snoise(this.t * 9, 1) * .0022 * buzz, h = 1.50 + bob + vib, sl = Math.sin(r.lean * .85);
+      const rx = Math.cos(r.yaw), rz = -Math.sin(r.yaw), fx = -Math.sin(r.yaw), fz = -Math.cos(r.yaw), o = -.02; cam.position.set(r.x + rx * (sl * h + sway) + fx * o, r.y + h * Math.cos(r.lean) + o * Math.sin(r.pitch), r.z + rz * (sl * h + sway) + fz * o);
+      const turn = clamp(curvature(r.s + 9) * 7, -.13, .13); this.ft = lerp(this.ft ?? turn, turn, 1 - Math.exp(-dt * 2)); cam.rotation.order = 'YXZ'; cam.rotation.y = r.yaw + L.yaw - this.ft; cam.rotation.x = clamp(r.pitch - .355 + L.pitch + vib * .8, -1.35, 1.2); cam.rotation.z = -r.lean * .55 + sway * .35; cam.fov += (68 + Math.min(r.v, 14) * .7 - cam.fov) * (snap ? 1 : 1 - Math.exp(-dt * 6)); this.yaw = null;
+    } else {
+      if (this.yaw === null || snap) { this.yaw = r.yaw; this.py = r.pitch; this.pos.set(r.x, r.y, r.z); } let dy = r.yaw - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * (1 - Math.exp(-dt * 2.6)); this.py += (r.pitch - this.py) * (1 - Math.exp(-dt * 2)); const a = this.yaw + L.yaw, D = (this.back - .35 + r.v * .03) * this.zoom, el = .165 - L.pitch - this.py * .75, tx = r.x, ty = r.y + 1.18, tz = r.z;
+      const ce = Math.cos(el), side = .42; let x = tx + Math.sin(a) * D * ce + Math.cos(a) * side, z = tz + Math.cos(a) * D * ce - Math.sin(a) * side, y = ty + Math.sin(el) * D + .06; y += snoise(this.t * .8, 4) * .018 * buzz; y = Math.max(y, ground(x, z) + .35); cam.position.set(x, y, z); cam.up.set(0, 1, 0); cam.lookAt(tx + Math.cos(a) * side * .75, ty + .3, tz - Math.sin(a) * side * .75); cam.rotateZ(-r.lean * .12); cam.fov += (54 + Math.min(r.v, 14) * 1.15 - cam.fov) * (snap ? 1 : 1 - Math.exp(-dt * 3));
+    }
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  }
+}

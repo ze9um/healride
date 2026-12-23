@@ -1,0 +1,123 @@
+// 도로 띠, 다리, 가드레일, 하천 수면
+import * as THREE from 'three';
+import { N, STEP, LENGTH, frame, CURV, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
+import { hook, U, SKY_GLSL } from '../render/atmosphere.js';
+import { T } from '../core/assets.js';
+import { rng, smooth } from '../core/noise.js';
+
+const LAT = [-7.2, -5.6, -4.3, -3.66, -3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6, 3.66, 4.3, 5.6, 7.2];
+/* 중앙선: 0 점선, 1 실선 1줄, 2 실선 2줄(급커브) */
+function centerType(s) { let k = 0; for (let d = -60; d <= 60; d += 12) { const i = ((Math.round((s + d) / STEP) % N) + N) % N; k = Math.max(k, Math.abs(CURV[i])); } return k > .0095 ? 2 : k > .0042 || onBridge(s, 30) ? 1 : 0; }
+
+export function roadMaterial() {
+  const m = new THREE.MeshStandardMaterial({ roughness: .92, metalness: 0 });
+  return hook(m, (sh) => {
+    Object.assign(sh.uniforms, { tA: { value: T.asphalt }, tAn: { value: T.asphalt_n }, tK: { value: T.roadmask }, tG: { value: T.grass }, tD: { value: T.grass_dry }, tS: { value: T.dirt }, tV: { value: T.gravel }, tN: { value: T.noise } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aR; varying vec4 vR; varying vec3 vW; varying vec3 vT; attribute vec3 aT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vR = aR; vW = position; vT = mat3(viewMatrix)*aT;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec4 vR; varying vec3 vW; varying vec3 vT; uniform sampler2D tA,tAn,tK,tG,tD,tS,tV,tN; uniform float uWet, uRain; vec3 gN; float gRo, gPud;
+      float band(float x, float c, float w){ float a = fwidth(x)*.75+.004; return smoothstep(w+a, w-a, abs(x-c)); }`)
+      .replace('#include <lights_pars_begin>', `vec2 ripple(vec2 p){ vec2 r = vec2(0.); for(int i=0;i<2;i++){ vec2 q = p*(i==0?3.1:4.3)+float(i)*7.3, c = floor(q), f = fract(q)-.5; float h = fract(sin(dot(c,vec2(12.99,78.23)))*43758.5), t = fract(uTime*1.3+h); vec2 o = f - (vec2(fract(h*17.),fract(h*31.))-.5)*.4; float d = length(o); r += o/max(d,.01)*sin((d-t*.45)*42.)*smoothstep(.09,.0,abs(d-t*.45))*(1.-t); } return r; }
+#include <lights_pars_begin>`)
+      .replace('#include <map_fragment>', `
+      { float l = vR.x, s = vR.y, al = abs(l), dist = length(vAtm); vec2 p = vW.xz; vec2 uv = vec2(l, s);
+        vec3 nt = texture2D(tN, p*.0031).rgb, nz = texture2D(tN, p*.021).rgb, nl = texture2D(tN, p*.0037+.3).rgb; vec3 mk = texture2D(tK, uv/12.).rgb, mk2 = texture2D(tK, uv/41.+.37).rgb;
+        vec3 as = texture2D(tA, uv*.5).rgb; float av = dot(as, vec3(.333)); as = mix(as, vec3(.118), smoothstep(12.,70.,dist)*.5);
+        as *= .90 + .2*mk2.b + .04*nl.r; as *= vec3(1.02,1.,.97);
+        float wt = exp(-pow((mod(al,3.2)-.85)/.3,2.)) + exp(-pow((mod(al,3.2)-2.4)/.3,2.)); as *= 1. - .13*wt*(.6+.6*mk.b); // 바퀴 자국
+        as *= 1. - .09*mk.g*mk2.g; as *= 1. - .1*exp(-pow((al-1.62)/.35,2.))*mk2.g;
+        // 덧씌우기 보수 자국
+        float seg = floor(s/53.), h = fract(sin(seg*12.99)*43758.5); float pc = step(.62,h); vec2 pq = vec2(l - (h>.8?1.7:-1.75), s - (seg+.5)*53. - (h-.8)*60.); vec2 hs = vec2(1.25, 2.+h*5.); float inb = pc*smoothstep(.03,.0,max(abs(pq.x)-hs.x, abs(pq.y)-hs.y)); float edgeb = pc*smoothstep(.022,.006,abs(max(abs(pq.x)-hs.x, abs(pq.y)-hs.y)));
+        as = mix(as, as*vec3(.80,.80,.82), inb*.9); as *= 1.-.42*edgeb;
+        float crack = max(mk.r*(1.-inb), texture2D(tK, uv/12.*.53+.21).r*.5)*smoothstep(90.,20.,dist); as = mix(as, vec3(.028), crack*.8); // 균열
+        // 차선: 황색 중앙선, 백색 길가장자리선. 마모와 골재가 비친다
+        float wear = smoothstep(.12,.5, mk.b*.7 + av*.9 - crack*.5 + .12) * (.74+.26*mk2.b);
+        float ce = vR.z, y; float dbl = band(al, .13, .06), one = band(l, 0., .075), dash = one*smoothstep(-.02,.02, 2.5-abs(mod(s,8.)-4.)*1.-.0); y = ce < .5 ? dash : ce < 1.5 ? one : dbl;
+        float w = band(al, 3.12, .075); vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
+        as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, whi*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
+        // 길가 흙·풀 침범
+        float ed = al + (nz.r-.5)*.55 + (texture2D(tN,p*.13).g-.5)*.3; vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.35,1.2,1.); vec3 gv = mix(texture2D(tV, p*1.7).rgb, vec3(.17,.155,.13), .55);
+        vec3 g1 = texture2D(tG, p*.37).rgb, g2 = texture2D(tD, p*.29+.3).rgb; vec3 gr = mix(g1*vec3(1.35,1.12,.9), g2*vec3(1.75,1.55,1.05), smoothstep(.36,.62, nz.r*.6+nt.g*.4)); vec3 g3 = texture2D(tG, p*.043).rgb; gr = mix(gr, gr*(.55+g3*2.4), .45); gr *= .78+.5*nt.r;
+        vec3 verge = mix(mix(soil*vec3(1.1,1.12,1.1), gv, .6), gr, smoothstep(3.95,4.75,ed)); float vg = smoothstep(3.56,3.66, al + (nz.g-.5)*.22) ;
+        vec3 conc = vec3(.36,.35,.325)*(.75+.5*nz.r)*(.85+.3*mk2.b); // 다리 상판 연석
+        verge = mix(verge, conc, vR.w); as = mix(as, soil*.62, smoothstep(3.25,3.6,ed)*.55*(1.-vR.w)); 
+        vec3 col = mix(as, verge, vg); gN = (texture2D(tAn, uv*.5).rgb*2.-1.)*vec3(1.,1.,1.); gN.xy *= .75*(1.-vg)*smoothstep(45.,8.,dist); gN.xy -= vec2(dFdx(crack),dFdy(crack))*.0; gRo = mix(gRo, 1., vg);
+        // 젖은 노면: 바퀴 자국과 낮은 곳에 물이 고인다
+        gPud = 0.; if(uWet > .01){ float low = texture2D(tN, uv*vec2(.11,.05)+.13).r*.6 + texture2D(tN, uv*vec2(.31,.17)).g*.4; float pd = smoothstep(.50,.64, low + .10*wt)*(1.-vg); gPud = uWet*mix(.38, 1., pd)*(1.-vg); col *= mix(1., mix(.62,.50,pd), uWet*(1.-vg*.45)); gN.xy *= 1.-.85*pd*uWet; float rk = uRain*(1.-smoothstep(9.,20.,dist)); if(rk > .01) gN.xy += ripple(p)*rk*.16*(.35+pd); }
+        diffuseColor.rgb = col; }`)
+      .replace('#include <opaque_fragment>', `if(gPud > .01){ vec3 Vw = normalize(vAtm*mat3(viewMatrix)), Nw = normalize(mix(vec3(0.,1.,0.), normal*mat3(viewMatrix), .55)); float cv = max(dot(-Vw,Nw),0.); vec3 Rw = reflect(Vw,Nw); Rw.y = abs(Rw.y)+.02; vec3 sk = skyBase(normalize(Rw)); sk = mix(sk*.42, sk, smoothstep(.10,.40,Rw.y)); outgoingLight = mix(outgoingLight, sk, gPud*(.03+.72*pow(1.-cv,4.2))); }
+      #include <opaque_fragment>`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRo;')
+      .replace('#include <normal_fragment_maps>', '{ vec3 t = normalize(vT), b = normalize(cross(t, normal)); normal = normalize(normal*max(gN.z,.3) + b*gN.x + t*gN.y); }');
+  }, 'road');
+}
+export function buildRoad(scene) {
+  const mat = roadMaterial(), W = LAT.length, CH = 60, f = {}, group = new THREE.Group();
+  for (let c = 0; c < N; c += CH) {
+    const rows = Math.min(CH, N - c) + 1, pos = [], nor = [], ar = [], at = [], ix = [];
+    for (let r = 0; r < rows; r++) {
+      const i = c + r, s = i * STEP; frame(s, f); const br = bridgeAt(s), ct = centerType(s);
+      for (let k = 0; k < W; k++) {
+        let l = LAT[k], a = Math.abs(l), y = stripDrop(a);
+        if (br > .02 && a > 4.31) { l = Math.sign(l) * (4.3 + (a - 4.3) * (1 - Math.min(1, br * 4))); y = y * (1 - br) - br * .9; }
+        pos.push(f.x + f.rx * l, f.y + y, f.z + f.rz * l); const sl = a > 4.2 ? .1 * Math.sign(l) : a > .5 ? .018 * Math.sign(l) : 0; const n = new THREE.Vector3(f.rx * sl - f.tx * f.grade, 1, f.rz * sl - f.tz * f.grade).normalize(); nor.push(n.x, n.y, n.z); ar.push(LAT[k], s, ct, br > .3 ? 1 : 0); at.push(f.tx, f.grade, f.tz);
+      }
+      if (r) for (let k = 0; k < W - 1; k++) { const a = (r - 1) * W + k, b = a + W; ix.push(a, a + 1, b, a + 1, b + 1, b); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
+  }
+  scene.add(group); return group;
+}
+
+/* 가드레일 구간: 강변 오른쪽 전부, 낙차가 있는 곳 */
+export function railRuns() {
+  const runs = [], f = {};
+  for (const side of [-1, 1]) {
+    let cur = null; const flags = [];
+    for (let i = 0; i < N; i += 2) { frame(i * STEP, f); let need = false; if (!onBridge(i * STEP, 2)) { const h = height(f.x + f.rx * side * 12, f.z + f.rz * side * 12), v = nearRiver(f.x + f.rx * side * 20, f.z + f.rz * side * 20, {}); need = f.y - h > 1.7 || (v && Math.abs(v.d) < 34 && side > 0); } flags.push(need); }
+    const n = flags.length, sm = flags.map((_, i) => { if (onBridge(i * 2 * STEP, 2)) return false; for (let k = -6; k <= 6; k++) if (flags[(i + k + n) % n]) return true; return false; });
+    for (let i = 0; i < n; i++) { if (sm[i] && !cur) cur = [side, i * 2 * STEP]; if ((!sm[i] || i === n - 1) && cur) { cur.push(i * 2 * STEP); if (cur[2] - cur[1] > 28) runs.push(cur); cur = null; } }
+  }
+  return runs;
+}
+const RAIL = 4.72;
+export function buildRails(scene, runs, metal) {
+  const prof = [[0, .0], [.055, .03], [.06, .08], [.0, .13], [.0, .17], [.06, .22], [.055, .27], [0, .305]], f = {}, posts = [], refl = [];
+  for (const [side, a, b] of runs) for (let c = a; c < b; c += 96) {
+    const e = Math.min(b, c + 96), n = Math.max(2, Math.ceil((e - c) / 2)), pos = [], ix = [], nor = [], W = prof.length;
+    for (let i = 0; i <= n; i++) {
+      const s = c + (e - c) * i / n; frame(s, f); const end = Math.min(1, Math.min(s - a, b - s) / 5), y0 = f.y - .12 + .48 * (.35 + .65 * end), out = RAIL + (1 - end) * .5; // 끝단은 낮추고 바깥으로 벌린다
+      prof.forEach(([o, h], k) => { const l = side * (out - o); pos.push(f.x + f.rx * l, y0 + h, f.z + f.rz * l); const p = prof[Math.max(0, k - 1)], q = prof[Math.min(W - 1, k + 1)], dn = q[1] - p[1], dy = q[0] - p[0], L = Math.hypot(dn, dy); nor.push(-side * f.rx * dn / L, -dy / L * -1 * -1, -side * f.rz * dn / L); });
+      if (i) for (let k = 0; k < W - 1; k++) { const p = (i - 1) * W + k, q = p + W; ix.push(p, q, p + 1, p + 1, q, q + 1); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, metal); m.castShadow = m.receiveShadow = true; scene.add(m);
+  }
+  const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+  for (const [side, a, b] of runs) { let k = 0; for (let s = a + 1; s < b; s += 4, k++) { frame(s, f); const end = Math.min(1, Math.min(s - a, b - s) / 5), l = side * (RAIL + .09 + (1 - end) * .5); q.setFromAxisAngle(Y, f.yaw); mt.compose(new THREE.Vector3(f.x + f.rx * l, f.y - .5 + .62 * (.5 + .5 * end) - .24, f.z + f.rz * l), q, new THREE.Vector3(1, 1, 1)); posts.push(mt.clone()); if (k % 2 === 0 && end === 1) { mt.compose(new THREE.Vector3(f.x + f.rx * side * (RAIL - .03), f.y + .72, f.z + f.rz * side * (RAIL - .03)), q, new THREE.Vector3(1, 1, 1)); refl.push(mt.clone()); } } }
+  return { posts, refl };
+}
+
+/* 하천 수면 */
+export function buildWater(scene) {
+  const pos = [], ar = [], ix = [], K = [-1.25, -1, -.6, 0, .6, 1, 1.25], W = K.length;
+  river.forEach((p, i) => { K.forEach((k) => { const l = k * (RIVER_W + 1); pos.push(p.x - p.tz * l, p.y, p.z + p.tx * l); ar.push(k * (RIVER_W + 1), p.t); }); if (i) for (let k = 0; k < W - 1; k++) { const a = (i - 1) * W + k, b = a + W; ix.push(a, a + 1, b, a + 1, b + 1, b); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 2)); g.setIndex(ix);
+  const u = { tW: { value: T.water_n }, tN: { value: T.noise }, uTime: U.uTime, uSunLight: U.uSunLight, uAmb: U.uAmb }; for (const k of ['uSunDir', 'uSunGlow', 'uHorizon', 'uZenith', 'uFog', 'uGlowAmt']) u[k] = U[k];
+  const m = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: 'attribute vec2 aR; varying vec2 vR; varying vec3 vW; void main(){ vR = aR; vW = position; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec2 vR; varying vec3 vW; uniform sampler2D tW, tN; uniform float uTime; uniform vec3 uSunLight, uAmb; ${SKY_GLSL}
+    void main(){ vec3 rel = vW - cameraPosition; float dist = length(rel); vec3 V = rel/dist; vec2 fl = vec2(vR.x, vR.y);
+      float bend = texture2D(tN, fl*.006).r; float sp = 1.15*(1.-pow(abs(vR.x)/12.,2.)*.6); float riff = smoothstep(.52,.66, texture2D(tN, vec2(vR.y*.0045, .3)).r); // 여울
+      vec2 a = vec2(fl.x*.16 + bend, fl.y*.085 - uTime*.10*sp), b = vec2(fl.x*.31 - bend, fl.y*.19 - uTime*.17*sp);
+      vec3 n1 = texture2D(tW,a).rgb*2.-1., n2 = texture2D(tW,b).rgb*2.-1., n3 = texture2D(tW, b*2.7+vec2(0.,-uTime*.12)).rgb*2.-1.;
+      float amp = mix(.09,.27,riff)*(1.-smoothstep(60.,500.,dist)*.6); vec2 nn = (n1.xy*.5+n2.xy*.6+n3.xy*.45)*amp; vec3 N = normalize(vec3(nn.x,1.,nn.y));
+      float depth = clamp((11.2-abs(vR.x))/6. ,0.,1.); depth *= .75+.5*texture2D(tN, fl*.013+.6).g; float cosV = max(dot(-V,N),0.); float F = .02+.98*pow(1.-cosV,5.); F = min(F, .85);
+      vec3 R = reflect(V,N); R.y = abs(R.y)*.9+.06; vec3 sky = skyBase(normalize(R)); float mount = smoothstep(.34,.12,R.y+nn.x*.3); sky = mix(sky, uAmb*vec3(.10,.15,.07)+uSunLight*vec3(.018,.024,.008), mount*.72); // 산 그림자 반영
+      vec3 amb = uAmb*.5 + uSunLight*.28*max(uSunDir.y,.15); vec3 deep = vec3(.030,.082,.070)*amb*1.5, shallow = vec3(.13,.17,.11)*amb; vec3 body = mix(shallow, deep, smoothstep(.1,.9,depth));
+      vec3 c = mix(body, sky, F); vec3 H = normalize(uSunDir - V); c += uSunLight*pow(max(dot(N,H),0.), 420.)*3.5*(.3+.7*F);
+      float foam = riff*smoothstep(.62,.95, texture2D(tN, vec2(fl.x*.3, fl.y*.09 - uTime*.12)).g + n3.x*.22)*.55; c = mix(c, vec3(.62)*amb*1.2, foam);
+      float al = mix(.18,.94, smoothstep(.0,.85,depth)); al = max(al, F); al *= smoothstep(12.4,11.2,abs(vR.x)); al = max(al, foam*smoothstep(12.,10.5,abs(vR.x)));
+      gl_FragColor = vec4(applyFog(c, cameraPosition, rel), al); }` });
+  const w = new THREE.Mesh(g, m); w.renderOrder = 4; w.frustumCulled = false; scene.add(w); return w;
+}
