@@ -71,6 +71,10 @@ A 10 km figure-eight loop that crosses over itself in the middle. There are thre
 
 When you ride yourself, keep right at a fork to take it. Autopilot rides the main loop on the first lap and the three side roads on the next, then takes a return road. Press `→` or tap the notice at the top before a fork to take it, and press `←` to cancel.
 
+## Visitor statistics
+
+The public game page counts visits and ride starts with [GoatCounter](https://www.goatcounter.com). No cookies are used. To opt out, open the address once with `#nocount` at the end.
+
 ## Tokens used in development
 
 <!-- tokens -->
@@ -93,7 +97,8 @@ Counted from the Claude Code session logs, subagents included (as of 2026-12-23)
 | 13 | v0.5.3  | 9 | 0.02M | 0.05M | 2.47M |
 | 14 | v0.5.4  | 12 | 0.01M | 0.05M | 3.91M |
 | 15 | v0.5.5  | 5 | 0.01M | 0.02M | 1.79M |
-|  | **Total** | **727** | **1.48M** | **7.47M** | **184.49M** |
+| 16 | v0.5.6  | 6 | 0.01M | 0.18M | 1.63M |
+|  | **Total** | **733** | **1.48M** | **7.65M** | **186.12M** |
 <!-- /tokens -->
 
 Cache reads count earlier conversation and code being read again. The same content is counted on every response, so this is not the amount of new work.
