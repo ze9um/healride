@@ -97,9 +97,16 @@ export function height(x, z) {
 const over = (L, s) => { for (const [a, b] of L) if (s > a - 4 && s < b + 4) return smooth(a - 4, a + 3, s) * (1 - smooth(b - 3, b + 4, s)); return 0; }, sideB = bridges.filter((_, k) => KIND[k] === 'side');
 export const bridgeAt = (s) => over(bridges, wrapS(s)), sideBridgeAt = (s) => over(sideB, wrapS(s));
 /* 길바닥과 난간은 라이딩 영상에서 구간마다 확인한 모습이다. 바닥: 3 회색 아스팔트, 4 붉은 포장, 5 가로 널판 */
-const within = (s, L) => L.some(([a, b]) => s > a && s < b), RED = [[1960, 2340], [5190, 5829]], PLANK = [[392, 508], [1236, 1294], [6180, 6330], [6560, 6720], [7448, 8222]];
-export const surfAt = (s) => (s > wideB[0] && s < wideB[1] ? 1 : within(s, PLANK) ? 5 : within(s, RED) ? 4 : 3);
-export const railAt = (s) => (s > wideB[0] - 3 && s < wideB[1] + 3 ? null : s > wideB[1] && s < 8300 ? 'dark' : within(s, PLANK) ? 'brown' : s > 4385 && s < 4514 ? 'blue3' : s > 4230 && s < 5190 ? 'black' : 'blue');
+/* 8.2 km 뒤쪽은 라이딩 영상의 시각을 거리로 바꿔 잡은 것이라 몇십 m 다를 수 있다 */
+const within = (s, L) => L.some(([a, b]) => s > a && s < b), pick = (s, L) => { for (const [e, v] of L) if (s < e) return v; }, RED = [[1960, 2340], [5190, 5829]], PLANK = [[392, 508], [1236, 1294], [6180, 6330], [6560, 6720], [7448, 8222], [9186, 9908], [11365, 11625], [14990, 15056], [22515, 23596]];
+/* 길바닥: 1 차도 겸용 다리, 2.7 파란 선 없는 아스팔트, 3 아스팔트, 4 붉은 포장, 4.3 파란 선 없는 붉은 포장, 5 널판 */
+export const surfAt = (s) => (s > wideB[0] && s < wideB[1] ? 1 : within(s, PLANK) ? 5 : within(s, RED) ? 4 : s > 16681 && s < 17194 ? 4.3 : s > 8222 && s < 23596 ? 2.7 : 3);
+const RAILS = [[8300, 'dark'], [9180, null], [9915, 'dark'], [11360, null], [11630, 'dark'], [12150, 'brown'], [13128, null], [13280, 'white'], [14990, 'pole'], [15056, 'brown'], [16676, 'pole'], [17200, 'white'], [18300, 'pipe'], [20440, 'rope'], [21120, 'silver'], [21600, 'blue'], [21710, null], [22510, 'blue'], [23600, 'flat'], [1e9, 'blue']];
+export const railAt = (s) => (s > wideB[0] - 3 && s < wideB[1] + 3 ? null : s > wideB[1] ? pick(s, RAILS) : within(s, PLANK) ? 'brown' : s > 4385 && s < 4514 ? 'blue3' : s > 4230 && s < 5190 ? 'black' : 'blue');
+/* 시내 호숫가에서는 물 쪽에 적갈색 보행로가 나란히 간다. 소양강 둑길은 양옆이 흰 경계석이다 */
+export const WALK = [[13290, 14984], [15062, 16290]], walkAt = (s) => within(s, WALK), CURB = [[17240, 20430]];
+/* 줄지어 선 나무: [시작, 끝, 횡거리, 나무, 간격, 크기] */
+export const AVENUES = [[8900, 9170, 7.6, 'larch', 7, 1], [9950, 10350, 8, 'larch', 7, 1], [10620, 10900, -4.4, 'ginkgo', 8, .55], [12180, 13100, 5.2, 'zelkova', 11, 1], [12186, 13100, -5.6, 'oak', 12, .95], [13300, 14960, -6.6, 'maple', 10, 1], [13306, 14960, 5.4, 'zelkova', 9, .9], [15090, 16260, 7.2, 'maple', 9, .75], [18320, 20400, 4.9, 'maple', 9, 1.1], [18326, 20400, -5.4, 'maple', 10, 1.05], [21730, 22490, -6.2, 'zelkova', 10, .95], [23620, 26880, -6.4, 'maple', 11, 1.1], [26920, 27300, 6.6, 'larch', 6.5, 1]];
 /* 옛경춘로 차도를 덮은 낙석 방지 터널 두 곳. 신연교에서 잰 시간으로 자리를 옮겼다 */
 export const GALLERY = [[6200, 6320, 'post'], [6584, 6692, 'arch']], inGallery = (s, m = 0) => GALLERY.some(([a, b]) => s > a - m && s < b + m);
 export const onBridge = (s, m = 0) => (s = wrapS(s), bridges.some(([a, b]) => s > a - m && s < b + m));

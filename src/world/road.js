@@ -38,7 +38,7 @@ export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 
         // 차선: 황색 중앙선, 백색 길가장자리선. 마모와 골재가 비친다
         float wear = smoothstep(.12,.5, mk.b*.7 + av*.9 - crack*.5 + .12) * (.74+.26*mk2.b);
         float ce = vR.z, y; bool bk = ce > 2.5; if(bk) ce = 0.; float dbl = band(al, .13, .06), one = band(l, 0., .075), dash = one*smoothstep(-.02,.02, 2.5-abs(mod(s,8.)-4.)*1.-.0); y = ce < .5 ? dash : ce < 1.5 ? one : dbl;
-        float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); float blu = ${COURSE === 'uiam' ? '' : '0.*'}1. > .5 && vR.z > 2.5 && vR.z < 4.5 && (l > 0. || vR.z > 3.5) ? 1. : 0.; vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
+        float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); float blu = ${COURSE === 'uiam' ? '' : '0.*'}1. > .5 && vR.z > 2.85 && vR.z < 4.15 && (l > 0. || vR.z > 3.5) ? 1. : 0.; vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
         as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, mix(whi, vec3(.035,.20,.46), blu)*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
         // 길가 흙·풀 침범
         float cw = min(vR.w, 1.), dz = max(vR.w-1., 0.); float ae = min(al, mix(9., oj, mth)); float ed = 0., vg = 0.; vec3 col = as;

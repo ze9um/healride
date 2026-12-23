@@ -1,10 +1,10 @@
 // 길에서 만나는 것들. 앞쪽 길가에 하나씩 나타나 라이더와 벨 소리에 반응하고, 지나가면 사라진다
 import { Draw } from './draw.js';
 import { QUAD, BIRD } from './models.js';
-import { nearMain, nearBranch, ditchAt, point, ground, mask, wrapS, branchOf, nearRiver, river, onBridge, underRail, halfAt, nearRoad, roadY } from '../world/route.js';
+import { nearMain, nearBranch, ditchAt, point, ground, mask, wrapS, branchOf, nearRiver, river, onBridge, underRail, halfAt, nearRoad, roadY, LENGTH } from '../world/route.js';
 import { clamp, lerp } from '../core/noise.js';
 const R = Math.random, rr = (a, b) => a + (b - a) * R(), ang = (a) => Math.atan2(Math.sin(a), Math.cos(a)), yawTo = (dx, dz) => Math.atan2(-dx, -dz), turn = (a, b, k) => a + ang(b - a) * k, P = {}, NR = {}, N2 = {};
-const ahead = (s, d) => { const b = branchOf(s); return b ? Math.min(b.end - 1, s + d) : wrapS(s + d); };
+const ahead2 = (d) => (d > LENGTH / 2 ? d - LENGTH : d < -LENGTH / 2 ? d + LENGTH : d), ahead = (s, d) => { const b = branchOf(s); return b ? Math.min(b.end - 1, s + d) : wrapS(s + d); };
 /** 언제 어디서 만나는지. e: f 숲, v 들녘, r 강변, m 마을 · sp/su/au/wi · mor/day/eve · dry 비·눈 없음 */
 export const MEET = {
   squirrel: { w: (e) => 1.9 * e.f * e.dry, gap: 260 },
@@ -68,7 +68,8 @@ const MOVES = {
   dog(a, dt, L) {
     const r = L.r, w = yawTo(r.x - a.x, r.z - a.z); a.wag = Math.sin(a.t * (a.st === 'sit' ? 7 : 15)) * .55; if (!a.said && (a.near < 24 || L.rung(a, 40))) { a.said = true; L.say('dog', .10, a.x, a.z); }
     if (a.st === 'sit') { a.sit += (1 - a.sit) * (1 - Math.exp(-dt * 4)); a.hy += (clamp(ang(w - a.yaw), -1.2, 1.2) - a.hy) * (1 - Math.exp(-dt * 5)); a.run *= Math.exp(-dt * 6); if (!a.done && (a.near < 15 || L.rung(a, 25)) && branchOf(r.s) === branchOf(a.s)) a.st = 'run'; }
-    else { a.sit *= Math.exp(-dt * 8); a.hy *= Math.exp(-dt * 3); const v = clamp(r.v + (r.s + 5.5 - a.s) * .7, 1.5, 10), ns = wrapS(a.s + v * a.run * dt), p = point(ns, a.lat, P), y = L.floor(p.x, p.z); a.run += (1 - a.run) * (1 - Math.exp(-dt * 3)); a.gone += dt; if (a.gone > 7 || a.near > 20 || L.blocked(p.x - Math.sin(p.yaw) * .8, p.z - Math.cos(p.yaw) * .8, .35)) { a.st = 'sit'; a.done = true; } else { a.s = ns; a.x = p.x; a.z = p.z; a.y = y; a.yaw = turn(a.yaw, p.yaw, 1 - Math.exp(-dt * 6)); a.ph += dt * 6.283 * (1.4 + v * .16); } }
+    else { a.sit *= Math.exp(-dt * 8); a.hy *= Math.exp(-dt * 3); const v = clamp(r.v + ahead2(r.s + 5.5 - a.s) * .7, 1.5, 10), ns = wrapS(a.s + v * a.run * dt), p = point(ns, a.lat, P), y = L.floor(p.x, p.z); a.run += (1 - a.run) * (1 - Math.exp(-dt * 3)); a.gone += dt; if (a.gone > 7 || a.near > 20 || L.blocked(p.x - Math.sin(p.yaw) * .8, p.z - Math.cos(p.yaw) * .8, .35)) { a.st = 'sit'; a.done = true; } else { a.s = ns; a.x = p.x; a.z = p.z; a.y = y; a.yaw = turn(a.yaw, p.yaw, 1 - Math.exp(-dt * 6)); a.ph += dt * 6.283 * (1.4 + v * .16); } }
+    { const dx = a.x - r.x, dz = a.z - r.z, d = Math.hypot(dx, dz); if (d < 2.4 && d > .01) { const k = Math.min(2.4 - d, dt * 5) / d, x = a.x + dx * k, z = a.z + dz * k; if (!L.blocked(x, z, .35)) { a.x = x; a.z = z; a.y = L.floor(x, z); a.st = 'sit'; a.done = true; } } } // 갈림목에서 자전거가 제 쪽으로 꺾으면 물러선다
     L.D.quad('dog', a); return true;
   },
   /* 밭일하던 어르신: 다가오면 돌아서서 손을 흔든다 */

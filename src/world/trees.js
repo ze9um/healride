@@ -1,7 +1,7 @@
 // 절차적 나무: 근거리 메시(2단계) + 원거리 임포스터(알베도/노멀 아틀라스)
 import * as THREE from 'three';
 import { PHONE } from '../core/phone.js';
-import { height, mask, ground, WORLD, LENGTH, point, halfAt, branches, nearMain, sectionWeights, onBridge, nearRoad, nearRiver } from './route.js';
+import { height, mask, ground, WORLD, LENGTH, point, halfAt, branches, nearMain, sectionWeights, onBridge, nearRoad, nearRiver, AVENUES } from './route.js';
 import { hook, U, SKY_GLSL, WIND_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { addIndex, addLevel, useLods } from '../render/lod.js';
@@ -176,7 +176,7 @@ export class Forest {
   addFeature(x, z, sp, scale, rot, tint, kind) { const k = Math.floor(x / this.CS) + ',' + Math.floor(z / this.CS); (this.features.get(k) || this.features.set(k, []).get(k)).push([x, ground(x, z), z, sp, scale, rot, tint, kind]); }
   /* 도로 옆 나무: 숲 터널, 마을 단풍/은행나무 */
   plantRoadside(clear) {
-    const r = rng(77), w = [0, 0, 0, 0], S = SPECIES; this.clear = clear; this.hedge(clear); this.sidePaths(clear);
+    const r = rng(77), w = [0, 0, 0, 0], S = SPECIES; this.clear = clear; this.avenues(clear); this.hedge(clear); this.sidePaths(clear);
     for (const side of [-1, 1]) for (let s = 0; s < LENGTH; s += 1.9) {
       sectionWeights(s, w); if (onBridge(s, 10)) { r(); continue; } const u = r();
       if (w[0] > .45) { if (u > .74) continue; const lat = side * (6.5 + r() * 4.6), p = point(s + r(), lat); if (clear(p.x, p.z, 2.2)) continue; const pick = r(); // 터널: 도로 위로 수관이 겹친다
@@ -196,6 +196,7 @@ export class Forest {
     }
   }
   /* 길가 떨기나무 줄: 봄에는 개나리, 다른 계절에는 푸른 덤불 */
+  avenues(clear) { const r = rng(415); for (const [a, b, lat, sp, gap, k] of AVENUES) for (let s = a; s < b; s += gap * (.85 + r() * .3)) { const p = point(s, lat + (r() - .5) * .5), q = r(), t = r(); if (q > .93 || onBridge(s, 8) || clear(p.x, p.z, .6)) continue; this.addFeature(p.x, p.z, SPECIES[sp], k * (.86 + q * .3), t * 6.28); } }
   hedge(clear) { const r = rng(911), w = [0, 0, 0, 0]; for (const side of [-1, 1]) for (let s = 0; s < LENGTH; s += 1.25) { sectionWeights(s, w); const q = snoise(s * .011 + side * 40, 8), k = r(), jl = r(), sz = r(), rot = r() * 6.28; if (q < .28 || w[0] > .5 || (w[1] > .6 && q < .5) || k > .8 || onBridge(s, 12)) continue; const p = point(s, side * (7.6 + jl * 1.3)); if (clear(p.x, p.z, 1.3)) continue; const v = nearRiver(p.x, p.z, {}); if (v && Math.abs(v.d) < 15) continue; this.addFeature(p.x, p.z, SPECIES.shrub, .62 + sz * .32, rot, null, 2); } }
   chunk(cx, cz) {
     const key = cx + ',' + cz; let c = this.chunks.get(key); if (c) return c;

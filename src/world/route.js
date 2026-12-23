@@ -2,4 +2,4 @@
 export const COURSE = (() => { let k = null; try { k = new URLSearchParams(location.search).get('course') || localStorage.getItem('r731.course'); } catch { /* 브라우저 밖이거나 저장이 막힌 환경 */ } return k === 'uiam' ? k : 'country'; })();
 const R = COURSE === 'uiam' ? await import('./uiam.js') : await import('./country.js');
 export const { ROAD_HALF, DS, SECTIONS, WORLD, LENGTH, N, STEP, PX, PZ, PY, TX, TZ, CURV, GRADE, branches, CROSS, REV, isRev, flip, toMain, branchOf, wrapS, roadY, grade, curvature, frame, point, sectionWeights, sectionIndex, RIVER_W, river, streams, nearMain, nearDeck, layer, halfAt, canon, nearBranch, nearRoad, nearRiver, field, PAD, paddyAt, mask, loadDem, dem, height, bridges, bridgeAt, onBridge, ditches, DITCH, ditchAt, STOPS, stopAt, stripDrop, ground, onRail, onBallast, surface, RAIL_TOP, CULV, rail, railX, nearRail, underRail } = R;
-export const RING = R.RING ?? 1960, lakes = R.lakes ?? null;
+export const RING = R.RING ?? 1960, lakes = R.lakes ?? null, AVENUES = R.AVENUES ?? [];
