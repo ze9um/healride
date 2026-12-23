@@ -28,7 +28,7 @@ function handGeo(k, h, C) { // k: 굵기
     let c = C.GL; const top = n[1] > .25; if (p[2] > WR0[2] - .013) c = C.STR; else if (top) { c = mix(c, C.GL2, st(.0, .012, .0085 - Math.abs(p[0] - (.2325 + (p[2] + .47) * -.12)))); if (F.some((f) => Math.hypot(p[0] - f.p[0][0], p[2] - f.p[0][2]) < .0062)) c = C.PAD; } return c; };
   return mesh(sdf, color, [.178, .92, -.572], [.286, 1.056, WR0[2] + .012], h);
 }
-const mirror = (g) => { const m = g.clone(), P = m.attributes.position, N = m.attributes.normal, I = m.index.array; for (let i = 0; i < P.count; i++) { P.setX(i, -P.getX(i)); N.setX(i, -N.getX(i)); } for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } return m; };
+const mirror = (g) => { const m = g.clone(); m.userData = {}; /* clone은 단순화 정보를 원본과 공유한다 */ const P = m.attributes.position, N = m.attributes.normal, I = m.index.array; for (let i = 0; i < P.count; i++) { P.setX(i, -P.getX(i)); N.setX(i, -N.getX(i)); } for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } return m; };
 
 export function buildRider(bike, female) {
   const F = female, std = bike.std, grp = new THREE.Group(); bike.lean.add(grp); const add = (g, m, parent = grp) => bike.add(g, m, parent);

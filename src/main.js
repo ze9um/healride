@@ -32,7 +32,8 @@ async function boot() {
   const terrain = new Terrain(); scene.add(terrain.group); await terrain.build(async (k) => { prog('산과 들을 펼치는 중', .25 + k * .4); await tick(); });
   buildRoad(scene); buildWater(scene); prog('마을을 짓는 중', .68); await tick();
   const props = new Props(scene, atm); prog('나무를 심는 중', .76); await tick();
-  const forest = new Forest(scene, renderer); forest.plantRoadside(props.clear); const grass = new Grass(scene, 1); if (matchMedia('(pointer:coarse)').matches) grass.reach = .72; const ride = new Ride(+(q.get('s') || .035) * LENGTH); ride.phase = 0; prog('나무를 심는 중', .84); await tick();
+  const forest = new Forest(scene, renderer); forest.plantRoadside(props.clear); const grass = new Grass(scene, 1); if (matchMedia('(pointer:coarse)').matches) { grass.reach = .72; grass.tier.value = .72; } const ride = new Ride(+(q.get('s') || .035) * LENGTH); ride.phase = 0; prog('나무를 심는 중', .84); await tick();
+  props.seal(); scene.traverse((o) => { if (!o.isMesh && !o.isGroup && !o.isLine) return; if (o.matrixAutoUpdate) o.updateMatrix(); o.matrixAutoUpdate = false; }); scene.updateMatrixWorld(true); scene.matrixAutoUpdate = false; /* 풍경은 움직이지 않으니 매 프레임 행렬을 다시 곱하지 않는다 */
   forest.prewarm(ride.x, ride.z); grass.prewarm(ride.x, ride.z); prog('자전거를 꺼내는 중', .94); await tick();
   const bike = new Bike(scene, atm, wantF() ? 'f' : 'm'), farShade = new FarShade(renderer, forest), rig = new CamRig(canvas, 1), snd = new Sound(), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), look = new THREE.Vector3(), w = [0, 0, 0, 0], rv = {};
   /* 화면 해상도는 기기 크기에 맞춰 상한까지 고정하고, 내부 렌더 비율(scale)만 성능에 따라 바꾼다 */
@@ -60,7 +61,7 @@ async function boot() {
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches; let last = 0, hudT = 0, tilt = 0, ema = 16, slow = 0, fast = 0, started = false;
   const frameFn = (dt, sim = true) => {
     const t0 = performance.now(); sectionWeights(ride.s, w); if (sim) ride.step(dt, inp); bike.update(sim ? dt : 0, { ...ride, v: ride.v }, rig.fp, rig.fp || rig.zoom < .8); ride.phase = bike.phase; rig.update(dt, ride, rig.snap); rig.snap = false; const cam = rig.cam; cam.getWorldDirection(look); const hl = Math.hypot(look.x, look.z) || 1;
-    atm.update(dt, rig.fp ? cam.position : bike.root.position, look.x / hl, look.z / hl); terrain.update(cam.position.x, cam.position.z); farShade.update(bike.root.position, look.x / hl, look.z / hl); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); forest.update(cam, fr, U.uSunDir.value); grass.update(cam, fr);
+    atm.update(dt, rig.fp ? cam.position : bike.root.position, look.x / hl, look.z / hl); terrain.update(cam.position.x, cam.position.z); props.cull(cam.position); farShade.update(bike.root.position, look.x / hl, look.z / hl); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); forest.update(cam, fr, U.uSunDir.value); grass.update(cam, fr);
     post.focus.copy(bike.root.position); weather.update(dt, cam, atm, w);
     // 숲에서는 눈이 어둠에 적응하듯 노출을 연다
     renderer.info.reset(); { const k = 1 - Math.exp(-dt * .8), g = 1 + .3 * w[0] * (atm.key === 'day' ? 1 : .6); G.adapt = G.adapt ? G.adapt + (g - G.adapt) * k : g; atm.exposure *= G.adapt; } post.blurOn = !still; post.render(scene, cam, atm, dt); G.info = { ...post.info, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries }; G.frames++;

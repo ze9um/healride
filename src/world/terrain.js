@@ -1,5 +1,6 @@
 // 지형 타일: 도로 근처 2 m, 중간 4 m, 원경 8 m, 외곽 산맥 링
 import * as THREE from 'three';
+import { addIndex, useLods } from '../render/lod.js';
 import { height, mask, field, WORLD, PAD } from './route.js';
 import { hook, U } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
@@ -72,16 +73,22 @@ function tile(x0, z0, size, cell, sink = 0) {
 import { paddyAt } from './route.js';
 const _pd = {}; const padR = (x, z) => { const p = paddyAt(x, z, _pd); return p ? p.r : 0; };
 
+// 먼 타일은 같은 격자에서 정점을 건너뛴 색인으로 그린다. 모서리와 스커트는 남겨 이음매가 벌어지지 않는다
+function coarse(g, n, steps) {
+  const m = n + 3, src = g.index.array, a0 = src[0], b0 = src[1], c0 = src[2], a1 = src[3], b1 = src[4], c1 = src[5], ij = (k) => [k % m, Math.floor(k / m)];
+  for (const s of steps) { const L = [0, 1]; for (let i = 1 + s; i <= n + 1; i += s) L.push(i); L.push(n + 2); const out = []; for (let j = 0; j < L.length - 1; j++) for (let i = 0; i < L.length - 1; i++) for (const k of [a0, b0, c0, a1, b1, c1]) { const [x, y] = ij(k); out.push(L[j + y] * m + L[i + x]); } addIndex(g, out); }
+}
 export class Terrain {
   constructor() { this.group = new THREE.Group(); this.can = CAN; this.mat = terrainMaterial(); this.matN = terrainMaterial(1); this.matF = terrainMaterial(2); this.nodes = []; }
   async build(yieldFn) {
     const S = 256, f = {}, n = WORLD / S; let done = 0;
-    const mk = (g, p) => { const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; p.add(m); return m; };
+    const mk = (g, p) => { const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1; p.add(m); return m; };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = i * S - WORLD / 2, z = j * S - WORLD / 2, node = { cx: x + S / 2, cz: z + S / 2, lo: mk(tile(x, z, S, 8, 1.6), this.group), hi: null };
       let close = false; for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) close ||= Math.abs(field(x + a * 64, z + b * 64, f).d) < 150;
       if (close) { node.hi = new THREE.Group(); this.group.add(node.hi);
         for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { let near = false; const X = x + a * 128, Z = z + b * 128; for (let c = 0; c <= 4; c++) for (let d = 0; d <= 4; d++) near ||= Math.abs(field(X + c * 32, Z + d * 32, f).d) < 52; mk(tile(X, Z, 128, near ? 2 : 4, near ? 0 : .6), node.hi); } }
+      { const g = node.lo.geometry; coarse(g, S / 8, [2, 4]); g.computeBoundingBox(); useLods(node.lo, (c) => { const d = Math.hypot(Math.max(0, Math.abs(node.cx - c.position.x) - 128), Math.max(0, Math.abs(node.cz - c.position.z) - 128)); return d > 1700 ? 2 : d > 960 ? 1 : 0; }); }
       this.nodes.push(node); if (++done % 6 === 0) await yieldFn(done / (n * n));
     }
     // 외곽 산맥: 바깥으로 갈수록 성긴 극좌표 링

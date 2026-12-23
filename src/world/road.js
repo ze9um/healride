@@ -65,7 +65,7 @@ export function buildRoad(scene) {
       if (r) for (let k = 0; k < W - 1; k++) { const a = (r - 1) * W + k, b = a + W; ix.push(a, a + 1, b, a + 1, b + 1, b); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1.5; group.add(m);
   }
   scene.add(group); return group;
 }

@@ -1,6 +1,7 @@
 // 에어로 카본 로드 자전거. 앞은 -z, 원점은 두 바퀴 접지점의 가운데
 import * as THREE from 'three';
 import { addLevel, useLods } from '../render/lod.js';
+import { mergeParts, uber } from '../render/merge.js';
 import { hook } from '../render/atmosphere.js';
 import { mesh, cap, ell, smin } from './sdf.js';
 import { buildRider } from './rider.js';
@@ -20,7 +21,7 @@ function cog(r, teeth, inner, depth) { const s = new THREE.Shape(); for (let i =
 export class Bike {
   constructor(scene, atm, kind = 'm') {
     this.root = new THREE.Group(); this.lean = new THREE.Group(); this.root.add(this.lean); scene.add(this.root);
-    const std = (o, env = true) => { const m = hook(new THREE.MeshStandardMaterial({ envMapIntensity: .7, ...o }), null, 'bk' + (o.vertexColors ? 'v' : '') + (env ? 'e' : '') + (o.map ? 'm' : '') + (o.transparent ? 't' : ''), true); if (env) atm.envUsers.push(m); return m; };
+    const std = (o, env = true) => { const m = hook(new THREE.MeshStandardMaterial({ envMapIntensity: .7, ...o }), null, 'bk' + (o.vertexColors ? 'v' : '') + (env ? 'e' : '') + (o.map ? 'm' : '') + (o.transparent ? 't' : ''), true); m.userData.plain = true; m.userData.env = env; if (env) atm.envUsers.push(m); return m; }; const ub = this.uber = { [THREE.FrontSide]: uber(), [THREE.DoubleSide]: uber() }; ub[THREE.DoubleSide].side = THREE.DoubleSide; atm.envUsers.push(...Object.values(ub));
     const paint = std({ color: 0xb4bab9, roughness: .2, metalness: .12 }), carbon = std({ color: 0x14161a, roughness: .3, metalness: .35 }), steel = std({ color: 0xb9bdc0, roughness: .28, metalness: .95 }), black = std({ color: 0x15171a, roughness: .62, metalness: .05 }), rubber = std({ color: 0x18191a, roughness: .9 }, false), dark = std({ color: 0x26292d, roughness: .36, metalness: .8 }), tape = std({ color: 0x1a1c1f, roughness: .86 }, false);
     this.mats = { paint, carbon, steel, black, rubber, dark, tape };
     const add = (g, m, parent = this.lean) => { const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
@@ -74,7 +75,9 @@ export class Bike {
   }
   screen(kmh, km) { const g = this.scr; g.fillStyle = '#b9c2b0'; g.fillRect(0, 0, 128, 176); g.fillStyle = '#1a1f1a'; g.textAlign = 'center'; g.font = '700 62px Pretendard Variable, sans-serif'; g.fillText(kmh.toFixed(0), 64, 76); g.font = '600 22px Pretendard Variable, sans-serif'; g.fillText('km/h', 64, 104); g.fillRect(12, 118, 104, 2); g.font = '700 32px Pretendard Variable, sans-serif'; g.fillText(km.toFixed(2), 64, 156); this.scrT.needsUpdate = true; }
   /** 'm' 남성형, 'f' 여성형. 처음 고를 때 만들고 이후에는 바꿔 끼운다 */
-  make(k) { return this.riders[k] ||= this.thin(buildRider(this, k === 'f')); }
+  make(k) { return this.riders[k] ||= this.thin(this.join(buildRider(this, k === 'f'))); }
+  /** 따로 움직이거나 켜고 끄는 부품은 남기고 나머지를 합친다 */
+  join(R) { mergeParts(this.root, this.uber, new Set([...R.leg.flatMap((l) => [l.th, l.sh, l.ft]), ...R.body, R.fpa, R.hair]), () => this.near); this.root.traverse((o) => { if (o.isMesh && !o.material.transparent) o.renderOrder = -6; }); return R; }
   /** 삼각형이 많은 부품에 단순화 단계를 붙인다. 1인칭이나 가까이 당겼을 때는 원래 모델을 쓴다 */
   thin(R) { this.root.traverse((o) => { if (!o.isMesh || o.userData.th) return; o.userData.th = 1; const g = o.geometry; if (!g.index) return; g.computeBoundingSphere(); if (!o.isInstancedMesh && g.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) < .03) o.castShadow = false; if (g.index.count < 2400 || o.isInstancedMesh) return; if (!g.userData.lv) { addLevel(g, .0065); addLevel(g, .024, false); } useLods(o, () => (this.near ? 0 : 1), 2); }); return R; }
   setRider(k) { this.kind = k; const R = this.make(k); for (const j in this.riders) this.riders[j].grp.visible = this.riders[j] === R; Object.assign(this, { leg: R.leg, body: R.body, fpa: R.fpa, head: R.head, hair: R.hair }); this.legs(this.phase); }
