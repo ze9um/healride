@@ -1,7 +1,7 @@
 // 외부 파일 없이 합성하는 소리. 모든 층은 setTargetAtTime으로 부드럽게 이어진다
 import { clamp } from '../core/noise.js';
 import VOICES from './voices.js';
-const RATE = { bell: 22050, thunder: 22050, loopTractor: 22050, dove: 22050, dog: 22050, crow: 22050, geese: 22050, cuckoo: 22050, scops: 22050, mengkong: 22050, duck: 22050, owl: 16000, woodpecker: 22050, loopFrogs: 22050, loopTrain: 22050, horn: 22050, pedal: 22050, inhale: 22050, exhale: 22050, hyu: 22050 }, seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+const RATE = { bell: 22050, thunder: 22050, loopTractor: 22050, dove: 22050, dog: 22050, crow: 22050, geese: 22050, cuckoo: 22050, scops: 22050, mengkong: 22050, duck: 22050, owl: 16000, woodpecker: 22050, loopFrogs: 22050, loopTrain: 22050, horn: 22050, pedal: 22050, inhale: 22050, exhale: 22050, hyu: 22050, flutter: 22050, meow: 22050, rustle: 22050 }, seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 /** 한 번씩 들리는 소리: [이름, 세기, 다시 들리기까지 최소 초, 나올 확률 가중치(e)].
  *  계절 sp/su/au/wi · snow 눈 내림 · e: f 숲, v 들녘, r 강변, m 마을(0~1) · mor/day/eve 시간대 · rain 비, dry 비 안 옴, wind 바람 */
 export const EVENTS = [
@@ -72,8 +72,11 @@ export class Sound {
   }
   /** 거리감을 주어 한 번 울린다 */
   shot(ev, t) { const [k, g] = ev, B = this.bufs[k]; if (!B) return false; const c = this.ctx, s = c.createBufferSource(), far = Math.random(), big = k === 'bell' || k === 'thunder' || k === 'geese'; s.buffer = B[Math.random() * B.length | 0]; s.playbackRate.value = k === 'bell' ? 1 : .95 + Math.random() * .1; const lp = this.filt('lowpass', big ? 3500 : 9000 - 5500 * far), a = this.gain(g * (big ? 1 : 1 - .65 * far)), p = c.createStereoPanner(); p.pan.value = (Math.random() * 1.6 - .8) * (big ? .5 : 1); this.chain(s, lp, a, p, this.L.birds); s.start(t); s.onended = () => p.disconnect(); this.last[k] = t; this.log.push([k, +t.toFixed(1)]); if (this.log.length > 60) this.log.shift(); return true; }
+  /** 길에서 만난 동물이 내는 소리. dx, dz는 라이더에서 본 위치, yaw는 진행 방향 */
+  spot(k, g, dx, dz, yaw, rate = 1) { if (!this.ready || !this.bufs[k]) return; const t = this.ctx.currentTime, d = Math.hypot(dx, dz) || 1, f = this.filt('lowpass', 12000 / (1 + d / 25)), w = this.gain(Math.min(.6, d / 60)); this.close(k, g / (1 + Math.pow(d / 22, 1.6)), rate * (.95 + Math.random() * .1), t, clamp((dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(d, 6), -1, 1) * .8, [f, w]); }
+  ring() { if (this.ready) this.close('ring', .17, 1, this.ctx.currentTime, .05); }
   /** 라이더 몸 가까이에서 나는 소리 */
-  close(k, g, rate, t, pan = 0) { const B = this.bufs[k]; if (!B || g < .001) return; const s = this.ctx.createBufferSource(), a = this.gain(g), p = this.ctx.createStereoPanner(); s.buffer = B[Math.random() * B.length | 0]; s.playbackRate.value = rate; p.pan.value = pan; this.chain(s, a, p, this.master); s.start(t); s.onended = () => p.disconnect(); this.last[k] = t; (this.count ||= {})[k] = (this.count[k] || 0) + 1; }
+  close(k, g, rate, t, pan = 0, far = null) { const B = this.bufs[k]; if (!B || g < .001) return; const s = this.ctx.createBufferSource(), a = this.gain(g), p = this.ctx.createStereoPanner(); s.buffer = B[Math.random() * B.length | 0]; s.playbackRate.value = rate; p.pan.value = pan; if (far) { this.chain(s, far[0], a, p, this.master); this.chain(a, far[1], this.rev); } else this.chain(s, a, p, this.master); s.start(t); s.onended = () => { p.disconnect(); if (far) far[1].disconnect(); }; this.last[k] = t; (this.count ||= {})[k] = (this.count[k] || 0) + 1; }
   /** 페달 밟는 소리와 숨. 힘과 오르막에 따라 숨이 서서히 차오르고, 내리막에서 페달을 멈추면 한숨 돌린다 */
   body(r, t) {
     const dt = Math.min(.5, Math.max(0, t - (this.bt ?? t))), g = r.f.grade, on = r.cadence > 1, B = (this.bd ||= { x: .1, peak: 0, next: t + 1, out: false, half: 0, rest: 0, hyu: -1e9 }); this.bt = t; const load = on ? clamp(.12 + .42 * r.effort + Math.max(0, g) * 9) : 0;

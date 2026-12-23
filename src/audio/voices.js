@@ -11,6 +11,14 @@ class Pad {
   done(peak = .9) { let m = 1e-6; for (const v of this.d) m = Math.max(m, Math.abs(v)); const k = peak / m; for (let i = 0; i < this.d.length; i++) this.d[i] *= k; return this.d; }
 }
 const S = {
+  // 자전거 벨 "따르릉": 작은 놋쇠 종을 톱니 망치가 잇달아 때린다
+  ring(sr, R) { const p = new Pad(sr, 1.7), f = 2050 + R() * 60; for (const [o, n] of [[.01, 7], [.40, 8]]) for (let i = 0; i < n; i++) { const t = o + i * .042, a = i === n - 1 ? 1 : .55 + .2 * R(), d = i === n - 1 ? 1.0 : .16; for (const [m, g, q] of [[1, 1, 5], [1.006, .6, 4.5], [2.42, .45, 8], [4.1, .16, 13]]) p.tone(t, d, () => f * m, a * g, { a: .001, r: .02, shape: (u) => Math.exp(-u * q * (d > .5 ? 1 : .35)) }, R); p.noise(t, .006, 6500, 1.5, .22 * a, { a: .001, r: .004 }, R); } return p.done(.8); },
+  // 푸드덕: 날갯짓이 빨라졌다 멀어진다
+  flutter(sr, R) { const p = new Pad(sr, 1.3); let t = .01; for (let i = 0; t < 1.1; i++) { const a = Math.exp(-t * 2.4) * (.7 + .3 * R()); p.noise(t, .045, 900 + 500 * R(), .9, a, { a: .008, r: .03 }, R).noise(t, .03, 3200, 1, a * .3, { a: .005, r: .02 }, R); t += .052 + .012 * R() + t * .012; } return p.done(.8); },
+  // 고양이 "야옹": 입을 벌렸다 오므리며 배음의 무게가 옮겨 간다
+  meow(sr, R) { const p = new Pad(sr, .85), k = .94 + R() * .14, f = (u) => k * (510 + 230 * Math.sin(Math.PI * Math.min(1, u * 1.25)) - 90 * u); p.tone(.02, .70, f, 1, { h: [.55, 1, .75, .32, .16, .08], a: .07, r: .28, br: .05, jit: .006, shape: (u) => .55 + .45 * Math.sin(Math.PI * u) }, R).tone(.02, .16, f, .5, { h: [.2, .3, .9, .8, .4], a: .03, r: .1 }, R).noise(.05, .6, 2400, 3, .05, { a: .1, r: .3 }, R); return p.done(.8); },
+  // 풀숲을 헤치고 뛰는 소리
+  rustle(sr, R) { const p = new Pad(sr, 1.6); for (let i = 0; i < 5; i++) { const t = .02 + i * .27, a = Math.exp(-i * .45); p.noise(t, .20, 3100, .8, a, { a: .03, r: .14, am: [38, .5] }, R).noise(t + .02, .09, 170, 1.2, a * .8, { a: .004, r: .07 }, R); } return p.done(.8); },
   // 페달: 신발과 크랭크에 힘이 실리는 "스윽" 한 번, 체인이 물리는 작은 결
   pedal(sr, R) { const p = new Pad(sr, .42), k = .92 + R() * .16; return p.noise(.01, .30, 330 * k, 1.3, 1, { a: .11, r: .16, f2: 620 * k }, R).noise(.03, .24, 1500 * k, 1.1, .22, { a: .08, r: .13, f2: 2300 * k }, R).tone(.02, .2, (u) => 92 - 20 * u, .28, { a: .05, r: .12 }, R).noise(.05, .2, 3300, 3, .07, { a: .05, r: .1, am: [42, .9] }, R).done(.8); },
   // 들숨: 콧속과 입천장을 스치는 바람, 끝으로 갈수록 높아진다
