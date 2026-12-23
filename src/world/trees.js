@@ -4,6 +4,7 @@ import { height, mask, ground, WORLD, LENGTH, point, sectionWeights, onBridge, n
 import { hook, U, SKY_GLSL, WIND_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { addIndex, useLods } from '../render/lod.js';
+import { SEASONS, treeTone, makeSeasonLeaves } from './season.js';
 import { rng, hash2, clamp, smooth, snoise, lerp } from '../core/noise.js';
 
 /* 종 정의. leaf 크기/개수는 근거리 기준 */
@@ -71,14 +72,17 @@ void RE_Direct_Leaf( const in IncidentLight directLight, const in vec3 geometryP
 const NEAR0 = 23.5, L0 = 2.5, NEAR = 72, FADE = 12, FARD = 900;
 // 단계가 겹치는 구간에서는 다음 모델이 다 나타난 뒤에 앞 모델이 사라진다
 const LODF = `float lodFade(float d, float l){ return l < .5 ? 1.-smoothstep(${NEAR0.toFixed(1)}, ${(NEAR0 + L0).toFixed(1)}, d) : smoothstep(${(NEAR0 - L0).toFixed(1)}, ${NEAR0.toFixed(1)}, d)*(1.-smoothstep(${(NEAR - FADE / 2).toFixed(1)}, ${NEAR.toFixed(1)}, d)); }`;
-function leafMat(tex) {
+function leafMat(tex) { // uKeep: 남길 잎의 비율, uTr: 잎을 뚫고 나오는 빛의 색
   const m = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, alphaTest: .32, alphaToCoverage: true });
+  m.userData.u = { uKeep: { value: 1 }, uTr: { value: new THREE.Vector3(1.25, 1.3, .55) } };
   return hook(m, (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aL; attribute vec4 aTint; varying vec2 vL; varying vec4 vTi; ${WIND_GLSL}${LODF}`)
+    Object.assign(sh.uniforms, m.userData.u, { uSnow: U.uSnow });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nuniform float uKeep; attribute vec2 aL; attribute vec4 aTint; varying vec2 vL; varying vec4 vTi; ${WIND_GLSL}${LODF}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vL = aL; vec3 ip = instanceMatrix[3].xyz; vTi = vec4(aTint.rgb, lodFade(distance(ip, cameraPosition), aTint.w));
-        { vec2 w = windAt(ip + position, uTime)*uWind; float hh = position.y*.012; transformed.xz += w*(hh + .035); transformed.y += sin(uTime*4.2 + aL.y*40. + ip.x)*.022*uWind*length(uv-.5); }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', 'varying vec2 vL; varying vec4 vTi; float gLeafAO; #include <lights_lambert_pars_fragment>\n' + LEAF_RE).replace('float gLeafAO; #include', 'float gLeafAO;\n#include')
+        { vec2 w = windAt(ip + position, uTime)*uWind; float hh = position.y*.012; transformed.xz += w*(hh + .035); transformed.y += sin(uTime*4.2 + aL.y*40. + ip.x)*.022*uWind*length(uv-.5); if(aL.y > uKeep) transformed = vec3(0.); }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>', 'uniform float uSnow; uniform vec3 uTr; varying vec2 vL; varying vec4 vTi; float gLeafAO; #include <lights_lambert_pars_fragment>\n' + LEAF_RE.replace('vec3(1.25,1.3,.55)', 'uTr')).replace('float gLeafAO; #include', 'float gLeafAO;\n#include')
       .replace('#include <map_fragment>', `#include <map_fragment>\n { float lod = max(0., log2(length(fwidth(vMapUv))*512.)); diffuseColor.a *= 1. + lod*.28; diffuseColor.rgb *= vTi.rgb*(.82+.36*vL.y); gLeafAO = vL.x; diffuseColor.a *= vTi.a; }`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n if(uSnow > .01){ float up = (vec4(normalize(vNormal),0.)*viewMatrix).y; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.76,.79,.84), uSnow*smoothstep(.35,.95,up + (vL.y-.5)*.5)*(uTr.x < .5 ? .10 : .62)*vL.x); }')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .28 + .72*vL.x;');
   }, 'leaf');
@@ -95,58 +99,66 @@ const VIEWS = 4, CELLPX = 256;
 export class Forest {
   constructor(scene, renderer) {
     this.scene = scene; this.r = renderer; this.chunks = new Map(); this.CS = 64; this.features = new Map(); this.types = []; this.tmpV = new THREE.Vector3(); this.last = new THREE.Vector3(1e9, 0, 0); this.lastDir = new THREE.Vector3();
-    const leaf = {}; for (const k of ['oak', 'ash', 'aspen', 'pine']) leaf[k] = leafMat(T['leaf_' + k]); const depth = {}; for (const k in leaf) { const m = depth[k] = new THREE.MeshDepthMaterial({ map: T['leaf_' + k], alphaTest: .5, side: THREE.DoubleSide }); // 햇빛이 새어 들도록 그림자에서는 잎 일부를 비운다
-      m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aL; varying float vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vK = aL.y;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vK;').replace('#include <map_fragment>', '#include <map_fragment>\n if(vK > .56) discard;'); }; m.customProgramCacheKey = () => 'leafdepth'; }
+    this.season = 'autumn'; const leaf = {}; for (const sp of SP) leaf[sp.n] = leafMat(T['leaf_' + sp.leaf]); const depth = {}; for (const sp of SP) { const m = depth[sp.n] = new THREE.MeshDepthMaterial({ map: T['leaf_' + sp.leaf], alphaTest: .5, side: THREE.DoubleSide }); // 햇빛이 새어 들도록 그림자에서는 잎 일부를 비운다
+      m.userData.u = { uKeep: { value: 1 } }; m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, m.userData.u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uKeep; attribute vec2 aL; varying float vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vK = aL.y > uKeep*.56 ? 1. : aL.y;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vK;').replace('#include <map_fragment>', '#include <map_fragment>\n if(vK > .56) discard;'); }; m.customProgramCacheKey = () => 'leafdepth'; }
     SP.forEach((sp, i) => {
       const bm = barkMat(sp), lods = [0, 1].map((l) => { const g = generate(sp, 100 + i * 17, l), max = l ? 520 : 120; const mk = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, max); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.frustumCulled = false; im.receiveShadow = true; im.renderOrder = -3; const t = new THREE.InstancedBufferAttribute(new Float32Array(max * 4).fill(l), 4); t.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aTint', t); scene.add(im); return im; };
-        const lf = mk(g.leaf, leaf[sp.leaf]); const L = { bark: mk(g.bark, bm), leaf: lf, max, n: 0 };
+        const lf = mk(g.leaf, leaf[sp.n]); const L = { bark: mk(g.bark, bm), leaf: lf, max, n: 0 };
         if (l) { const a = g.leaf.attributes.aL.array, ix = g.leaf.index.array, keep = []; for (let q = 0; q < ix.length; q += 6) if (a[ix[q] * 2 + 1] <= .56) keep.push(...ix.subarray(q, q + 6)); addIndex(g.leaf, keep); useLods(lf); } return L; });
       // 그림자는 거리와 상관없이 가벼운 모델 하나로 그린다. 가까운 모델로 바뀌는 순간에도 그림자 모양이 그대로고, 어차피 버려질 잎과 그림자맵 밖의 나무는 넣지 않는다
-      const S = { n: 0, max: 400 }, sm = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, S.max); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.frustumCulled = false; im.castShadow = true; scene.add(im); return im; }; S.bark = useLods(sm(lods[1].bark.geometry, bm), null, 0, () => S.n); S.leaf = useLods(sm(lods[1].leaf.geometry, leaf[sp.leaf]), null, 1, () => S.n); S.leaf.customDepthMaterial = depth[sp.leaf]; S.leaf.instanceMatrix = S.bark.instanceMatrix;
+      const S = { n: 0, max: 400 }, sm = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, S.max); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.frustumCulled = false; im.castShadow = true; scene.add(im); return im; }; S.bark = useLods(sm(lods[1].bark.geometry, bm), null, 0, () => S.n); S.leaf = useLods(sm(lods[1].leaf.geometry, leaf[sp.n]), null, 1, () => S.n); S.leaf.customDepthMaterial = depth[sp.n]; S.leaf.instanceMatrix = S.bark.instanceMatrix;
       const bb = new THREE.Box3().setFromBufferAttribute(lods[0].leaf.geometry.attributes.position); const w = Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) * 1.02;
-      this.types.push({ sp, lods, S, w, h: bb.max.y * 1.02 });
+      this.types.push({ sp, leaf: leaf[sp.n], depth: depth[sp.n], lods, S, w, h: bb.max.y * 1.02 });
     });
     this.bake(); this.makeImpostors();
   }
   bake() { // 종 x 방향 아틀라스: 알베도(sqrt) + 노멀
     const W = VIEWS * CELLPX, H = SP.length * CELLPX, rt = () => { const t = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4 }); t.texture.anisotropy = 4; return t; };
-    this.atA = rt(); this.atN = rt(); const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);
-    const mk = (map, tint, normal, isLeaf) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: map }, tint: { value: new THREE.Vector3(...tint) } },
+    this.atA ||= rt(); this.atN ||= rt(); const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);
+    const mk = (map, tint, normal, isLeaf, keep = 2) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: map }, tint: { value: new THREE.Vector3(...tint) } },
       vertexShader: `${isLeaf ? 'attribute vec2 aL; ' : 'const vec2 aL = vec2(.75,.5);'} varying vec2 vU, vL; varying vec3 vN; void main(){ vU = uv; vL = aL; vN = normalMatrix*normal; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `uniform sampler2D map; uniform vec3 tint; varying vec2 vU, vL; varying vec3 vN; void main(){ vec4 c = texture2D(map,vU); ${isLeaf ? 'if(c.a<.3) discard;' : ''} ${normal ? `gl_FragColor = vec4(normalize(vN)*.5+.5, 1.);` : `gl_FragColor = vec4(sqrt(clamp(c.rgb*tint*${isLeaf ? '(.82+.36*vL.y)*(.3+.7*vL.x)' : '.6'},0.,1.)),1.);`} }` });
+      fragmentShader: `uniform sampler2D map; uniform vec3 tint; varying vec2 vU, vL; varying vec3 vN; void main(){ vec4 c = texture2D(map,vU); ${isLeaf ? 'if(c.a<.3 || vL.y > ' + keep.toFixed(3) + ') discard;' : ''} ${normal ? `gl_FragColor = vec4(normalize(vN)*.5+.5, 1.);` : `gl_FragColor = vec4(sqrt(clamp(c.rgb*tint*${isLeaf ? '(.82+.36*vL.y)*(.3+.7*vL.x)' : '.6'},0.,1.)),1.);`} }` });
     const old = this.r.getRenderTarget(), oc = this.r.getClearColor(new THREE.Color()), oa = this.r.getClearAlpha(), ac = this.r.autoClear, sm = this.r.shadowMap.autoUpdate; this.r.setClearColor(0, 0); this.r.autoClear = false; this.r.shadowMap.autoUpdate = false;
     for (const [t, isN] of [[this.atA, false], [this.atN, true]]) {
       this.r.setRenderTarget(t); t.scissorTest = false; t.viewport.set(0, 0, W, H); this.r.clear();
-      this.types.forEach((ty, i) => { const g = ty.lods[0]; s.clear(); s.add(new THREE.Mesh(g.bark.geometry, mk(T['bark_' + ty.sp.bark], ty.sp.barkTint, isN, false)), new THREE.Mesh(g.leaf.geometry, mk(T['leaf_' + ty.sp.leaf], ty.sp.tint, isN, true)));
+      this.types.forEach((ty, i) => { const g = ty.lods[0]; s.clear(); s.add(new THREE.Mesh(g.bark.geometry, mk(T['bark_' + ty.sp.bark], ty.sp.barkTint, isN, false)), new THREE.Mesh(g.leaf.geometry, mk(ty.leaf.map, this.look(i)[0], isN, true, ty.leaf.userData.u.uKeep.value * 1.001)));
         cam.left = -ty.w; cam.right = ty.w; cam.top = ty.h; cam.bottom = 0; cam.updateProjectionMatrix();
         for (let v = 0; v < VIEWS; v++) { const a = v / VIEWS * Math.PI * 2; cam.position.set(Math.sin(a) * 40, 0, Math.cos(a) * 40); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); t.viewport.set(v * CELLPX, i * CELLPX, CELLPX, CELLPX); this.r.setRenderTarget(t); this.r.render(s, cam); } });
       t.viewport.set(0, 0, W, H);
     }
     this.r.setRenderTarget(old); this.r.setClearColor(oc, oa); this.r.autoClear = ac; this.r.shadowMap.autoUpdate = sm;
   }
+  look(i) { const s = SP[i], e = SEASONS[this.season].trees[s.n]; return e ? [e[0], e[1], e[2]] : [s.tint, 1]; }
+  /** 계절에 맞게 잎 그림·밀도·색을 바꾸고 먼 나무 그림을 다시 굽는다. 나무의 자리와 모양은 그대로다 */
+  setSeason(key) {
+    if (this.season === key) return; this.season = key; this.extra ||= makeSeasonLeaves();
+    this.types.forEach((t, i) => { const [, keep, tex] = this.look(i), map = tex ? this.extra[tex] || T[tex] : T['leaf_' + t.sp.leaf]; t.leaf.map = t.depth.map = map; t.leaf.userData.u.uKeep.value = t.depth.userData.u.uKeep.value = keep; t.leaf.userData.u.uTr.value.set(...(tex === 'blossom' ? [1.05, 1, 1] : tex === 'twig' ? [.35, .33, .3] : [1.25, 1.3, .55])); });
+    this.bake(); for (const c of this.chunks.values()) this.paint(c); this.last.x = 1e9;
+  }
+  paint(c) { c.list.forEach((t, i) => { const [r, g, b] = t.tint || treeTone(this.season, t.sp, t.k, t.au, t.kind), s = this.look(t.sp)[0]; t.t[0] = s[0] * r; t.t[1] = s[1] * g; t.t[2] = s[2] * b; c.b[i * 4] = t.sp + Math.min(2.4, b) / 2.5; c.b[i * 4 + 2] = r; c.b[i * 4 + 3] = g; }); }
   makeImpostors() {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.max = 26000; this.ia = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.ib = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.ia.setUsage(THREE.DynamicDrawUsage); this.ib.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iA', this.ia); g.setAttribute('iB', this.ib); g.instanceCount = 0;
-    const u = { tA: { value: this.atA.texture }, tN: { value: this.atN.texture }, dim: { value: SP.map((_, i) => new THREE.Vector2(this.types[i].w, this.types[i].h)) }, uSunLight: U.uSunLight, uAmb: U.uAmb, gnd: { value: new THREE.Vector3(.5, .47, .35) } }; for (const k of ['uSunDir', 'uSunGlow', 'uHorizon', 'uZenith', 'uFog', 'uGlowAmt']) u[k] = U[k];
+    const u = { uSnow: U.uSnow, tA: { value: this.atA.texture }, tN: { value: this.atN.texture }, dim: { value: SP.map((_, i) => new THREE.Vector2(this.types[i].w, this.types[i].h)) }, uSunLight: U.uSunLight, uAmb: U.uAmb, gnd: { value: new THREE.Vector3(.5, .47, .35) } }; for (const k of ['uSunDir', 'uSunGlow', 'uHorizon', 'uZenith', 'uFog', 'uGlowAmt']) u[k] = U[k];
     const m = new THREE.ShaderMaterial({ uniforms: u, alphaToCoverage: true, side: THREE.DoubleSide,
-      vertexShader: `attribute vec4 iA, iB; uniform vec2 dim[${SP.length}]; varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx; void main(){
+      vertexShader: `attribute vec4 iA, iB; uniform vec2 dim[${SP.length}]; varying float iBx; varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx; void main(){
         vec3 c = iA.xyz; vec3 to = cameraPosition - c; float dist = length(to.xz); vec2 f = to.xz/max(dist,.01); int sp = int(iB.x); vec2 d = dim[sp]*iA.w; float fe = ${(FARD - 70).toFixed(1)} - 380.*fract(iB.y*7.31), sc = 1.-smoothstep(fe-60., fe, dist); /* 나무마다 다른 거리에서 제 키 그대로 옅어진다 */
         vX = vec3(f.y,0.,-f.x); vZ = vec3(f.x,0.,f.y); vec3 p = c + vX*position.x*d.x + vec3(0.,position.y*d.y,0.) + vZ*.4; 
         float a = atan(f.x,f.y) - iB.y; float av = mod(a/6.2831853*${VIEWS}., ${VIEWS}.), v = floor(av); float ty = (float(sp)+.004+position.y*.992)/${SP.length}.; vU = vec2((v + position.x*.496+.5)/${VIEWS}., ty); vU2 = vec2((mod(v+1.,${VIEWS}.) + position.x*.496+.5)/${VIEWS}., ty); vMx = smoothstep(.32,.68,av-v);
-        vRel = p - cameraPosition; vF = smoothstep(${(NEAR - FADE).toFixed(1)}, ${(NEAR - FADE / 2).toFixed(1)}, distance(c, cameraPosition))*sc; vHh = position.y; vTi = mix(vec3(1.), vec3(iB.z, iB.w, min(iB.z,iB.w)*.95), 1.); gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); if(vF <= 0.) gl_Position = vec4(2.,2.,2.,1.); }`,
-      fragmentShader: `varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx; uniform sampler2D tA, tN; uniform vec3 uSunLight, uAmb, gnd; ${SKY_GLSL}
+        vRel = p - cameraPosition; vF = smoothstep(${(NEAR - FADE).toFixed(1)}, ${(NEAR - FADE / 2).toFixed(1)}, distance(c, cameraPosition))*sc; vHh = position.y; vTi = vec3(iB.z, iB.w, fract(iB.x)*2.5); iBx = iB.x; gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); if(vF <= 0.) gl_Position = vec4(2.,2.,2.,1.); }`,
+      fragmentShader: `varying float iBx; varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx; uniform sampler2D tA, tN; uniform vec3 uSunLight, uAmb, gnd; uniform float uSnow; ${SKY_GLSL}
         void main(){ vec4 a = mix(texture2D(tA, vU), texture2D(tA, vU2), vMx); float lod = max(0., log2(length(fwidth(vU)*vec2(${VIEWS * CELLPX}., ${SP.length * CELLPX}.)))); float al = a.a*(1.+lod*.22)*vF; al = smoothstep(.3,.3+max(fwidth(al),.05),al); if(al < .02) discard;
-          vec3 alb = a.rgb/max(a.a,.05); alb *= alb*vTi*.86; alb = mix(alb, vec3(dot(alb,vec3(.3,.6,.1))), .10); vec4 nt = mix(texture2D(tN,vU), texture2D(tN,vU2), vMx); vec3 n = nt.rgb/max(nt.a,.05)*2.-1.; vec3 N = normalize(vX*n.x + vec3(0.,1.,0.)*n.y + vZ*n.z);
+          vec3 alb = a.rgb/max(a.a,.05); alb *= alb*vTi*.86; alb = mix(alb, vec3(dot(alb,vec3(.3,.6,.1))), .10); vec3 tr = mix(vec3(1.2,1.2,.6), vec3(1.05), smoothstep(.5,.8,min(alb.r,min(alb.g,alb.b))/max(max(alb.r,alb.g),.01))); vec4 nt = mix(texture2D(tN,vU), texture2D(tN,vU2), vMx); vec3 n = nt.rgb/max(nt.a,.05)*2.-1.; vec3 N = normalize(vX*n.x + vec3(0.,1.,0.)*n.y + vZ*n.z); alb = mix(alb, vec3(.70,.73,.78), uSnow*smoothstep(.3,.95,N.y)*(iBx < 1. ? .42 : .06));
           float nl = dot(N,uSunDir), wrap = clamp(nl*.72+.28,0.,1.); vec3 V = normalize(-vRel); float back = pow(max(dot(-V,uSunDir),0.),3.);
           float self = mix(.42, 1., smoothstep(.12,.75,vHh)); // 이웃 나무에 가려지는 아랫부분
-          vec3 c = alb*uSunLight*.3183*self*(wrap*.88 + vec3(1.2,1.2,.6)*(clamp(-nl*.6+.35,0.,1.)*.34 + back*.8)*.8);
+          vec3 c = alb*uSunLight*.3183*self*(wrap*.88 + tr*(clamp(-nl*.6+.35,0.,1.)*.34 + back*.8)*.8);
           c += alb*mix(uAmb*gnd, uAmb, N.y*.5+.5)*1.9*.3183*mix(.5,1.,self); gl_FragColor = vec4(applyFog(c, cameraPosition, vRel), al); }` });
     this.imp = new THREE.Mesh(g, m); this.imp.frustumCulled = false; this.scene.add(this.imp);
   }
-  addFeature(x, z, sp, scale, rot, tint) { const k = Math.floor(x / this.CS) + ',' + Math.floor(z / this.CS); (this.features.get(k) || this.features.set(k, []).get(k)).push([x, ground(x, z), z, sp, scale, rot, tint]); }
+  addFeature(x, z, sp, scale, rot, tint, kind) { const k = Math.floor(x / this.CS) + ',' + Math.floor(z / this.CS); (this.features.get(k) || this.features.set(k, []).get(k)).push([x, ground(x, z), z, sp, scale, rot, tint, kind]); }
   /* 도로 옆 나무: 숲 터널, 마을 단풍/은행나무 */
   plantRoadside(clear) {
-    const r = rng(77), w = [0, 0, 0, 0], S = SPECIES; this.clear = clear;
+    const r = rng(77), w = [0, 0, 0, 0], S = SPECIES; this.clear = clear; this.hedge(clear);
     for (const side of [-1, 1]) for (let s = 0; s < LENGTH; s += 1.9) {
       sectionWeights(s, w); if (onBridge(s, 10)) { r(); continue; } const u = r();
       if (w[0] > .45) { if (u > .74) continue; const lat = side * (6.5 + r() * 4.6), p = point(s + r(), lat); if (clear(p.x, p.z, 2.2)) continue; const pick = r(); // 터널: 도로 위로 수관이 겹친다
@@ -157,11 +169,13 @@ export class Forest {
       else { if (u > .018) continue; const p = point(s, side * (7.8 + r() * 3)); if (clear(p.x, p.z, 3)) continue; this.addFeature(p.x, p.z, [S.zelkova, S.redpine, S.sapling, S.ginkgo][(r() * 4) | 0], .8 + r() * .35, r() * 6.28); }
     }
   }
+  /* 길가 떨기나무 줄: 봄에는 개나리, 다른 계절에는 푸른 덤불 */
+  hedge(clear) { const r = rng(911), w = [0, 0, 0, 0]; for (const side of [-1, 1]) for (let s = 0; s < LENGTH; s += 1.25) { sectionWeights(s, w); const q = snoise(s * .011 + side * 40, 8), k = r(), jl = r(), sz = r(), rot = r() * 6.28; if (q < .28 || w[0] > .5 || (w[1] > .6 && q < .5) || k > .8 || onBridge(s, 12)) continue; const p = point(s, side * (7.6 + jl * 1.3)); if (clear(p.x, p.z, 1.3)) continue; const v = nearRiver(p.x, p.z, {}); if (v && Math.abs(v.d) < 15) continue; this.addFeature(p.x, p.z, SPECIES.shrub, .62 + sz * .32, rot, null, 2); } }
   chunk(cx, cz) {
     const key = cx + ',' + cz; let c = this.chunks.get(key); if (c) return c;
     const CS = this.CS, G = 6.1, n = Math.ceil(CS / G), a = [], b = [], list = [], S = SPECIES; let y0 = 1e9, y1 = -1e9;
-    const add = (x, y, z, sp, sc, rot, tint) => { a.push(x, y - .15, z, sc); const k = hash2(Math.round(x * 7), Math.round(z * 7)); let tr = tint ? tint[0] : .82 + .36 * k, tg = tint ? tint[1] : .84 + .3 * ((k * 7.3) % 1); if (!tint && sp !== S.redpine && sp !== S.larch && sp < 4) { const au = snoise(x * .008 + 40, z * .008) * .5 + ((k * 13.7) % 1) - .72; if (au > 0) { tr *= 1 + au * 2.6; tg *= 1 - au * .15; } } b.push(sp, rot, tr, tg); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-      const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y - .15, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), new THREE.Vector3(sc, sc, sc)); list.push({ x, y, z, sp, m, t: [SP[sp].tint[0] * tr, SP[sp].tint[1] * tg, SP[sp].tint[2] * Math.min(tr, tg) * .95] }); };
+    const add = (x, y, z, sp, sc, rot, tint, kind) => { a.push(x, y - .15, z, sc); const k = hash2(Math.round(x * 7), Math.round(z * 7)); const au = sp !== S.redpine && sp !== S.larch && sp < 4 ? snoise(x * .008 + 40, z * .008) * .5 + ((k * 13.7) % 1) - .72 : 0; b.push(sp, rot, 1, 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y - .15, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), new THREE.Vector3(sc, sc, sc)); list.push({ x, y, z, sp, m, k, au, kind: kind ?? (sp === S.shrub && (k * 31.7) % 1 < .42 ? 1 : 0), tint, t: [1, 1, 1] }); };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const ix = cx * 64 + i, iz = cz * 64 + j, h1 = hash2(ix, iz), h2 = hash2(ix + 991, iz - 577), h3 = hash2(ix - 313, iz + 811), x = cx * CS + (i + .1 + .8 * h1) * G, z = cz * CS + (j + .1 + .8 * h2) * G; if (x >= (cx + 1) * CS || z >= (cz + 1) * CS) continue;
       const y = height(x, z), fo = mask.forest; if (mask.road < 11.5 || mask.gravel > .2) continue; const w = mask.w; if (fo < .4) { if (h3 > .985 && mask.paddy < .1 && mask.road > 13 && !(this.clear && this.clear(x, z, 4))) add(x, y, z, h1 < .5 ? S.zelkova : S.sapling, .7 + .4 * h2, h1 * 6.28); continue; }
@@ -170,8 +184,8 @@ export class Forest {
       if (sp === S.ginkgo && h1 < .7) sp = S.oak; if (h4 > .4 && fo < .8) sp = S.sapling; add(x, y, z, sp, .72 + .5 * h2, h1 * 6.28);
       if (mask.road < 45 && h2 > .35) { const x2 = x + 3 * (h2 - .5) + 1.5, z2 = z + 2.6; if (!(this.clear && this.clear(x2, z2, 2))) { const y2 = height(x2, z2); if (mask.road > 7.5 && mask.gravel < .1 && mask.paddy < .1) add(x2, y2 + .1, z2, S.shrub, .7 + h3 * .8, h2 * 9); } }
     }
-    for (const [x, y, z, sp, sc, rot, tint] of this.features.get(key) || []) add(x, y, z, sp, sc, rot, tint);
-    c = { a: new Float32Array(a), b: new Float32Array(b), n: a.length / 4, list, sphere: new THREE.Sphere(new THREE.Vector3((cx + .5) * CS, (y0 + y1) / 2 + 7, (cz + .5) * CS), CS * .78 + (y1 - y0) / 2 + 9), cx: (cx + .5) * CS, cz: (cz + .5) * CS }; this.chunks.set(key, c); return c;
+    for (const [x, y, z, sp, sc, rot, tint, kind] of this.features.get(key) || []) add(x, y, z, sp, sc, rot, tint, kind);
+    c = { a: new Float32Array(a), b: new Float32Array(b), n: a.length / 4, list, sphere: new THREE.Sphere(new THREE.Vector3((cx + .5) * CS, (y0 + y1) / 2 + 7, (cz + .5) * CS), CS * .78 + (y1 - y0) / 2 + 9), cx: (cx + .5) * CS, cz: (cz + .5) * CS }; this.paint(c); this.chunks.set(key, c); return c;
   }
   prewarm(x, z, budgetMs = 1e9) { // 카메라 주변 청크를 가까운 순서로 생성
     const CS = this.CS, R = Math.ceil(FARD / CS), cx = Math.floor(x / CS), cz = Math.floor(z / CS); if (!this.order) { this.order = []; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = Math.hypot(i, j) * CS; if (d < FARD + CS * .5) this.order.push([i, j, d]); } this.order.sort((p, q) => p[2] - q[2]); }

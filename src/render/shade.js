@@ -15,7 +15,7 @@ export class FarShade {
     m.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(m); this.cam = new THREE.Camera(); this.at = new THREE.Vector3(1e9, 0, 0); this.sun = new THREE.Vector3(); this.nc = -1; U.tFS.value = this.rt.texture; this.c = new THREE.Color();
   }
   update(p, dx, dz) {
-    const s = U.uSunDir.value, B = U.basis, f = this.f, tx = p.x + dx * RF * .55, tz = p.z + dz * RF * .55; if (Math.hypot(tx - this.at.x, tz - this.at.z) < 7 && this.sun.distanceToSquared(s) < 1e-7 && this.nc === f.chunks.size) return false;
+    const s = U.uSunDir.value, B = U.basis, f = this.f, tx = p.x + dx * RF * .55, tz = p.z + dz * RF * .55; if (Math.hypot(tx - this.at.x, tz - this.at.z) < 7 && this.sun.distanceToSquared(s) < 1e-7 && this.nc === f.chunks.size && this.se === f.season) return false; this.se = f.season;
     this.at.set(tx, p.y, tz); this.sun.copy(s); this.nc = f.chunks.size; const u = this.u, X = u.X.value, Y = u.Y.value, Z = u.Z.value, F = u.F.value, tt = 2 * RF / RES; B.extractBasis(X, Y, Z); F.set(Math.round(X.dot(this.at) / tt) * tt, Math.round(Y.dot(this.at) / tt) * tt, Z.dot(this.at));
     let n = 0; const v = new THREE.Vector3(); for (const c of f.chunks.values()) { if (!c.n || Math.abs(X.dot(v.copy(c.sphere.center)) - F.x) > RF + c.sphere.radius || Math.abs(Y.dot(v) - F.y) > RF + c.sphere.radius || Math.hypot(v.x - tx, v.z - tz) > 600 || n + c.n > MAX) continue; this.a.array.set(c.a, n * 4); this.b.array.set(c.b, n * 4); n += c.n; }
     for (const a of [this.a, this.b]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.g.instanceCount = this.n = n;

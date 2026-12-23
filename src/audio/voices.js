@@ -1,4 +1,4 @@
-// 한국 가을 시골에서 들리는 소리를 표본 단위로 합성한다. 외부 음원은 쓰지 않는다.
+// 한국 시골의 사철 소리를 표본 단위로 합성한다. 외부 음원은 쓰지 않는다.
 // 각 함수는 (표본율, 난수)를 받아 Float32Array를 돌려준다. 원음의 음높이·박자·거친 정도를 따른다.
 const TAU = 6.283185307;
 const env = (t, a, d, r) => t < 0 || t > d ? 0 : Math.min(1, t / a) * Math.min(1, (d - t) / r);
@@ -45,6 +45,25 @@ const S = {
   chime(sr, R) { const p = new Pad(sr, 3.4), d = p.d; let t0 = 0; for (let n = 0; n < 2 + (R() * 3 | 0); n++) { const g = .4 + R() * .6; for (const [m, a, k] of [[1, 1, 1.7], [2.74, .55, 3], [5.2, .28, 5], [8.1, .1, 9]]) { const f = 1420 * m; for (let i = Math.floor(t0 * sr), j = 0; i < d.length; i++, j++) { const t = j / sr; d[i] += g * a * Math.exp(-t * k) * Math.sin(TAU * f * t) * Math.min(1, t / .002); } } t0 += .25 + R() * .7; } const c = Math.floor(sr * .3); for (let i = 0; i < c; i++) d[d.length - 1 - i] *= i / c; return p.done(); },
   // 먼 천둥
   thunder(sr, R) { const p = new Pad(sr, 7.5), d = p.d; let a = 0, b = 0, e = 0, g = 1; for (let i = 0; i < d.length; i++) { const t = i / sr; a += ((R() * 2 - 1) - a) * .012; b += (a - b) * .02; if (i % 4000 === 0) g = .35 + R() * .65; e += (g - e) * .0004; d[i] = (b * 5 + a * .35 * Math.exp(-t * 1.4)) * Math.min(1, t / .25) * Math.exp(-t * .55) * e; } const c = sr * 1; for (let i = 0; i < c; i++) d[d.length - 1 - i] *= i / c; return p.done(); },
+  /* --- 봄·여름·겨울 --- */
+  // 뻐꾸기: "뻐꾹 뻐꾹" 단3도 아래로 떨어지는 두 음
+  cuckoo(sr, R) { const n = 3 + (R() * 4 | 0), p = new Pad(sr, n * 1.25 + .5), k = .97 + R() * .06, o = { h: [1, .09, .03], br: .10, a: .018, r: .05 }; for (let i = 0; i < n; i++) p.tone(.03 + i * 1.22, .15, (u) => 672 * k * (.97 + .04 * Math.sin(u * 3.1)), .95, o, R).tone(.03 + i * 1.22 + .30, .26, (u) => 545 * k * (1.01 - .03 * u), 1, { ...o, r: .1 }, R); return p.done(); },
+  // 꾀꼬리: "호이 호이호—" 맑은 피리 소리
+  oriole(sr, R) { const n = 1 + (R() * 2 | 0), p = new Pad(sr, n * 1.7 + .4), o = { h: [1, .16, .05], br: .05, a: .02, r: .05 }; for (let i = 0; i < n; i++) { const t = .03 + i * 1.6, k = .95 + R() * .12; p.tone(t, .15, (u) => k * (1500 + 500 * u), .7, o, R).tone(t + .19, .20, (u) => k * (2250 - 760 * u), 1, o, R).tone(t + .43, .13, (u) => k * (1650 + 420 * u), .85, o, R).tone(t + .59, .40, (u) => k * (2060 - 640 * Math.min(1, u * 1.5)), 1, { ...o, r: .16 }, R); } return p.done(); },
+  // 종달새: 보리밭 위로 떠서 쉬지 않고 지저귄다
+  skylark(sr, R) { const T = 6.5, p = new Pad(sr, T + .2); let t = .02, f = 3600; while (t < T - .2) { const m = 2 + (R() * 5 | 0), d = .035 + R() * .05, nf = 2700 + R() * 2700, up = R() < .5 ? 1 : -1; f = nf; for (let i = 0; i < m && t < T - .1; i++) { p.tone(t, d, (u) => f * (1 + up * .16 * (u - .5) + .05 * Math.sin(u * 20)), (.45 + .55 * R()) * Math.min(1, t * 1.5) * Math.min(1, (T - t) * .8), { h: [1, .12], a: .006, r: .014 }); t += d + .012; } t += .01 + R() * .03; } return p.done(); },
+  // 소쩍새: 해 질 녘 산기슭에서 "솟 쩍쩍"
+  scops(sr, R) { const n = 3 + (R() * 3 | 0), p = new Pad(sr, n * 1.75 + .3), k = .97 + R() * .06, o = { h: [1, .10, .03], br: .06, a: .012, r: .04 }; for (let i = 0; i < n; i++) { const t = .03 + i * 1.72; p.tone(t, .10, (u) => 930 * k * (.96 + .05 * u), .7, o, R).tone(t + .27, .15, (u) => 1130 * k * (1.02 - .05 * u), 1, o, R).tone(t + .52, .17, (u) => 1085 * k * (1.02 - .06 * u), .95, { ...o, r: .07 }, R); } return p.done(); },
+  // 제비: 빨랫줄에서 "지지배배 지지배배 지르르"
+  swallow(sr, R) { const p = new Pad(sr, 2.5); let t = .02; for (let i = 0; i < 15; i++) { const f = 3300 + R() * 2200, d = .035 + R() * .045, up = R() < .5 ? .25 : -.25; p.tone(t, d, (u) => f * (1 + up * (u - .5)), .5 + .5 * R(), { h: [1, .25, .08], a: .005, r: .015 }); t += d + .02 + R() * .05; } p.tone(t, .42, (u) => 3900 - 700 * u, .8, { h: [1, .5, .25], rough: [46, .9], a: .02, r: .08, br: .15 }, R); return p.done(); },
+  // 맹꽁이: 장맛비에 "맹— 꽁— 맹— 꽁—"
+  mengkong(sr, R) { const n = 5 + (R() * 5 | 0), p = new Pad(sr, n * .62 + .4), f = 470 + R() * 50; for (let i = 0; i < n; i++) p.tone(.02 + i * .62, .23, (u) => f * (1.02 - .05 * u), .9, { h: [.5, 1, .7, .4, .2], rough: [52, .6], br: .15, a: .025, r: .06 }, R).tone(.02 + i * .62 + .31, .23, (u) => f * 1.3 * (1 - .05 * u), .8, { h: [.8, 1, .5, .2], rough: [66, .6], br: .15, a: .025, r: .06 }, R); return p.done(); },
+  // 딱따구리: 마른 나무를 두드리는 "따라라라락"
+  woodpecker(sr, R) { const p = new Pad(sr, 1.6), f = 880 + R() * 260; let t = .02, g = .055; for (let i = 0; i < 17; i++) { p.noise(t, .035, f, 5, 1.2 * (1 - i / 24), { a: .001, r: .026 }, R).noise(t, .012, 2600, 1.5, .5, { a: .001, r: .008 }, R); t += g; g *= .985; } return p.done(); },
+  // 청둥오리: 겨울 강에서 "꽥 꽥꽥꽥"
+  duck(sr, R) { const n = 4 + (R() * 4 | 0), p = new Pad(sr, n * .24 + .5); let t = .02; for (let i = 0; i < n; i++) { const f = 300 + 40 * R(), d = i ? .13 : .22; p.tone(t, d, (u) => f * (1.18 - .28 * u), 1 - .6 * i / n, { h: [.3, .6, .9, 1, .9, .7, .5, .35], rough: [92, .4], br: .8, a: .01, r: .045 }, R); t += d + .07; } return p.done(); },
+  // 수리부엉이: 겨울 저녁 숲의 "우— 훗"
+  owl(sr, R) { const n = 2, p = new Pad(sr, 6.2), k = .95 + R() * .1; for (let i = 0; i < n; i++) p.tone(.05 + i * 3.1, .52, (u) => 300 * k * (.96 + .07 * Math.sin(u * 3.1)), 1, { h: [1, .12, .03], br: .14, a: .09, r: .18 }, R).tone(.05 + i * 3.1 + .66, .24, (u) => 268 * k * (1 - .06 * u), .8, { h: [1, .1], br: .14, a: .04, r: .13 }, R); return p.done(); },
   /* --- 반복 재생용(처음과 끝이 이어진다) --- */
   // 왕귀뚜라미 "뜨르르르" + 방울벌레 "리—잉" + 긴꼬리 "루루루루"
   loopNight(sr, R) { const T = 13, p = new Pad(sr, T); for (let c = 0; c < 4; c++) { const f = 3500 + c * 170 + R() * 60, g = [.9, .5, .35, .22][c]; let t = R() * .8; while (t < T - 1.1) { const n = 5 + (R() * 6 | 0); for (let i = 0; i < n; i++) p.tone(t + i * .046, .034, () => f, g * (1 - .45 * i / n), { h: [1, .1], a: .007, r: .013 }); t += n * .046 + .35 + R() * .5; } } for (let c = 0; c < 2; c++) { let t = .5 + R(); while (t < T - 1.6) { p.tone(t, 1.05, () => 4150 + c * 190, .42 - c * .15, { h: [1], rough: [31, .92], a: .35, r: .4 }); t += 1.5 + R() * 1.1; } } p.tone(0, T, () => 2350, .22, { h: [1], rough: [Math.round(41 * T) / T, .95], a: .5, r: .5 }); return p.done(.8); },
@@ -52,6 +71,12 @@ const S = {
   loopMeadow(sr, R) { const T = 11, p = new Pad(sr, T); for (let c = 0; c < 3; c++) { let t = R() * 2; while (t < T - 1.6) { const d = .7 + R() * .8; p.noise(t, d, 6900 + c * 800, 16, 1.1 - c * .3, { am: [34 + c * 7, .95], a: .15, r: .18 }, R); t += d + .7 + R() * 1.8; } } for (let i = 0; i < 5; i++) { const t = R() * (T - 1); for (let k = 0; k < 9; k++) p.noise(t + k * .035, .016, 5200, 2.5, .8, { r: .008 }, R); } return p.done(.7); },
   // 늦털매미: "씨익— 씨익—" 숲에서 천천히 커졌다 작아진다
   loopCicada(sr, R) { const T = 12, p = new Pad(sr, T); for (let c = 0; c < 2; c++) for (let t = c * .7; t < T - 1.9; t += 1.9) { p.noise(t, 1.25, 5600 + c * 650, 9, 1 - c * .45, { am: [96 + c * 11, .7], a: .35, r: .25, f2: 6300 + c * 650 }, R).noise(t + 1.25, .32, 5000 + c * 600, 8, .55 - c * .2, { am: [96, .8], a: .04, r: .2 }, R); } return p.done(.7); },
+  // 무논의 참개구리 떼: "꾸르르륵 꾸르르륵"
+  loopFrogs(sr, R) { const T = 12, p = new Pad(sr, T); for (let c = 0; c < 13; c++) { const f = 760 + R() * 620, g = .18 + Math.pow(R(), 1.6) * .8, q = 21 + R() * 16; let t = R() * 1.6; while (t < T - .8) { const d = .28 + R() * .34; p.tone(t, d, (u) => f * (.92 + .14 * Math.sin(u * 3.1)), g, { h: [.6, 1, .55, .22, .1], rough: [q, .93], br: .22, a: .05, r: .09 }, R); t += d + .22 + R() * (R() < .2 ? 2.4 : .6); } } return p.done(.8); },
+  // 참매미: "맴 맴 맴 맴 매—앰"
+  loopMaemi(sr, R) { const T = 15, p = new Pad(sr, T); for (const [t0, k, g] of [[.2, 1, 1], [7.6, 1.07, .7]]) { let t = t0; for (let i = 0; i < 11; i++) { const a = g * (.35 + .65 * Math.min(1, i / 5)), d = .30; p.noise(t, d, 4100 * k, 7, a, { am: [118, .6], a: .07, r: .12, f2: 4750 * k }, R).noise(t, d, 8000 * k, 6, a * .3, { am: [118, .6], a: .07, r: .12 }, R); t += .385; } p.noise(t, 2.2, 4800 * k, 7, g * 1.05, { am: [118, .6], a: .05, r: 1.7, f2: 3500 * k }, R); } return p.done(.75); },
+  // 말매미: 한낮 가로수의 "쏴—" 하는 합창
+  loopMalmae(sr, R) { const T = 12, p = new Pad(sr, T); for (let c = 0; c < 6; c++) for (let t = -2 + c * .63; t < T; t += 3.8) { const s = Math.max(0, t), d = Math.min(T, t + 4.6) - s; if (d > .5) p.noise(s, d, 5300 + c * 330, 5, .8, { am: [150 + c * 13, .35], a: Math.min(1.1, d * .45), r: Math.min(1.3, d * .45) }, R); } return p.done(.6); },
   // 우산·헬멧·잎에 떨어지는 굵은 빗방울
   loopDrops(sr, R) { const T = 9, p = new Pad(sr, T); for (let i = 0; i < 900; i++) { const f = 900 + R() * R() * 5200; p.noise(R() * (T - .05), .012 + R() * .02, f, 1.6, .15 + R() * R() * .9, { a: .001, r: .012 }, R); } return p.done(.7); },
   // 논 너머 경운기: "통통통통"

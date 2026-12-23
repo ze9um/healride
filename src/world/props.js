@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { addLevel, useLods } from '../render/lod.js';
 import { LENGTH, N, STEP, CURV, frame, point, height, ground, mask, paddyAt, nearRiver, onBridge, bridges, sectionWeights, river, RIVER_W, roadY } from './route.js';
-import { hook } from '../render/atmosphere.js';
+import { hook, U } from '../render/atmosphere.js';
 import { buildRails, railRuns } from './road.js';
 import { T } from '../core/assets.js';
 import { rng, clamp, lerp, snoise } from '../core/noise.js';
@@ -26,9 +26,9 @@ class Local {
 const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 12), CONE = new THREE.CylinderGeometry(.62, 1, 1, 14);
 
 export function weathered(extra = {}) {
-  return hook(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, ...extra }), (sh) => { sh.uniforms.tN = { value: T.noise };
+  return hook(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, ...extra }), (sh) => { sh.uniforms.tN = { value: T.noise }; sh.uniforms.uSnow = U.uSnow;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPw, vNw2;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vPw = (modelMatrix*${'vec4(position,1.)'}).xyz; vNw2 = normal;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPw, vNw2; uniform sampler2D tN;').replace('#include <color_fragment>', `#include <color_fragment>\n { vec3 w = abs(vNw2); vec2 q = w.y > .6 ? vPw.xz : (w.x > w.z ? vPw.zy : vPw.xy); float a = texture2D(tN, q*.23).r, b = texture2D(tN, q*1.1).g, st = texture2D(tN, vec2((vPw.x+vPw.z)*.55, vPw.y*.05)).g; diffuseColor.rgb *= .72 + .42*a + .22*(b-.5); if(w.y < .6) diffuseColor.rgb *= 1. - .34*smoothstep(.5,.75,st); }`); }, 'prop');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPw, vNw2; uniform sampler2D tN; uniform float uSnow;').replace('#include <color_fragment>', `#include <color_fragment>\n { vec3 w = abs(vNw2); vec2 q = w.y > .6 ? vPw.xz : (w.x > w.z ? vPw.zy : vPw.xy); float a = texture2D(tN, q*.23).r, b = texture2D(tN, q*1.1).g, st = texture2D(tN, vec2((vPw.x+vPw.z)*.55, vPw.y*.05)).g; diffuseColor.rgb *= .72 + .42*a + .22*(b-.5); if(w.y < .6) diffuseColor.rgb *= 1. - .34*smoothstep(.5,.75,st); if(uSnow > .01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.76,.80,.86), smoothstep(.55,.8,vNw2.y)*smoothstep(.72-uSnow*.62,.90-uSnow*.55, a*.6+b*.25+.15)); }`); }, 'prop');
 }
 export function metalMat(atm, o) { const m = hook(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: .75, ...o }), null, 'metal' + (o.vertexColors ? 'v' : '')); atm.envUsers.push(m); return m; }
 

@@ -1,36 +1,45 @@
 // 외부 파일 없이 합성하는 소리. 모든 층은 setTargetAtTime으로 부드럽게 이어진다
 import { clamp } from '../core/noise.js';
 import VOICES from './voices.js';
-const RATE = { bell: 22050, thunder: 22050, loopTractor: 22050, dove: 22050, dog: 22050, crow: 22050, geese: 22050 }, seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+const RATE = { bell: 22050, thunder: 22050, loopTractor: 22050, dove: 22050, dog: 22050, crow: 22050, geese: 22050, cuckoo: 22050, scops: 22050, mengkong: 22050, duck: 22050, owl: 16000, woodpecker: 22050, loopFrogs: 22050 }, seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 /** 한 번씩 들리는 소리: [이름, 세기, 다시 들리기까지 최소 초, 나올 확률 가중치(e)].
- *  e: f 숲, v 들녘, r 강변, m 마을(0~1) · mor/day/eve 시간대 · rain 비, dry 비 안 옴, wind 바람 */
+ *  계절 sp/su/au/wi · snow 눈 내림 · e: f 숲, v 들녘, r 강변, m 마을(0~1) · mor/day/eve 시간대 · rain 비, dry 비 안 옴, wind 바람 */
 export const EVENTS = [
-  ['tit', .17, 5, (e) => e.dry * (1 - .5 * e.wind) * (1.6 * e.f + .4 * e.r + .3 * e.m) * (.5 + e.mor + .6 * e.day)],
-  ['bulbul', .15, 9, (e) => e.dry * (1.1 * e.f + .5 * e.m + .3 * e.r) * (.6 + .7 * e.mor)],
+  ['tit', .17, 5, (e) => (1 + .3 * e.sp - .3 * e.su) * (e.dry * (1 - .5 * e.wind) * (1.6 * e.f + .4 * e.r + .3 * e.m) * (.5 + e.mor + .6 * e.day))],
+  ['bulbul', .15, 9, (e) => (1 + .4 * e.wi) * (e.dry * (1.1 * e.f + .5 * e.m + .3 * e.r) * (.6 + .7 * e.mor))],
   ['magpie', .20, 8, (e) => (e.dry + .15 * e.rain) * (1.3 * e.m + .8 * e.v + .3 * e.r) * (.7 + .5 * e.mor)],
-  ['dove', .20, 14, (e) => e.dry * (.7 * e.f + .5 * e.v + .4 * e.m) * (.35 + 1.2 * e.mor + .5 * e.eve)],
+  ['dove', .20, 14, (e) => (e.sp + 1.2 * e.su + .8 * e.au + .2 * e.wi) * (e.dry * (.7 * e.f + .5 * e.v + .4 * e.m) * (.35 + 1.2 * e.mor + .5 * e.eve))],
   ['sparrow', .15, 5, (e) => (e.dry + .2 * e.rain) * (1.5 * e.m + 1 * e.v) * (.8 + .6 * e.mor)],
-  ['shrike', .13, 18, (e) => e.dry * (.8 * e.v + .4 * e.r + .3 * e.m) * (e.mor + .7 * e.day)],
-  ['crow', .15, 20, (e) => (e.dry + .35 * e.rain) * (.45 * e.f + .4 * e.v) * (.6 + .8 * e.eve)],
-  ['pheasant', .18, 40, (e) => e.dry * (.6 * e.v + .3 * e.f) * (.3 + 1.1 * e.mor + .4 * e.eve)],
+  ['shrike', .13, 18, (e) => (e.au + .2 * e.wi) * (e.dry * (.8 * e.v + .4 * e.r + .3 * e.m) * (e.mor + .7 * e.day))],
+  ['crow', .15, 20, (e) => (e.au + 2.2 * e.wi + .5 * e.sp + .3 * e.su) * ((e.dry + .35 * e.rain) * (.45 * e.f + .4 * e.v) * (.6 + .8 * e.eve))],
+  ['pheasant', .18, 40, (e) => (1.7 * e.sp + .5 * e.su + .8 * e.au + .4 * e.wi) * (e.dry * (.6 * e.v + .3 * e.f) * (.3 + 1.1 * e.mor + .4 * e.eve))],
   ['wagtail', .13, 7, (e) => (e.dry + .3 * e.rain) * 1.5 * e.r],
-  ['heron', .16, 30, (e) => (.5 * e.r + .15 * e.v) * (.6 + .6 * e.eve)],
-  ['geese', .20, 45, (e) => e.dry * (1.2 * e.v + .8 * e.r + .2 * e.m) * (e.eve + .15 * e.mor)],
+  ['heron', .16, 30, (e) => (1 - .5 * e.wi) * ((.5 * e.r + .15 * e.v) * (.6 + .6 * e.eve))],
+  ['geese', .20, 45, (e) => (e.au + 1.2 * e.wi) * (e.dry * (1.2 * e.v + .8 * e.r + .2 * e.m) * (e.eve + .15 * e.mor))],
   ['rooster', .15, 30, (e) => (e.dry + .3 * e.rain) * (1.3 * e.m + .35 * e.v) * (1.4 * e.mor + .15 * e.day)],
   ['dog', .13, 22, (e) => (1 * e.m + .15 * e.v) * (.6 + .6 * e.eve)],
   ['bell', .26, 75, (e) => (.9 * e.f + .3 * e.r) * (e.eve + .7 * e.mor)],
   ['chime', .11, 16, (e) => (.6 * e.m + .15 * e.f) * (.15 + 1.6 * e.wind)],
-  ['frog', .17, 3, (e) => e.rain * (2.6 * e.v + 1.6 * e.r + 1.2 * e.m + .3 * e.f)],
-  ['thunder', .34, 70, (e) => .8 * e.rain],
+  ['frog', .17, 3, (e) => (1.2 * e.su + .5 * e.sp + .7 * e.au) * (e.rain * (2.6 * e.v + 1.6 * e.r + 1.2 * e.m + .3 * e.f))],
+  ['thunder', .34, 70, (e) => (1.5 * e.su + .3 * e.sp + .6 * e.au) * (.8 * e.rain)],
+  ['cuckoo', .19, 16, (e) => (e.su + .7 * e.sp) * e.dry * (1.1 * e.f + .8 * e.v + .6 * e.r + .4 * e.m) * (.7 + .6 * e.mor)],
+  ['oriole', .16, 14, (e) => (e.su + .7 * e.sp) * e.dry * (1.2 * e.f + .5 * e.r + .3 * e.m) * (.6 + .6 * e.mor)],
+  ['skylark', .13, 12, (e) => (1.6 * e.sp + .3 * e.su) * e.dry * (1.3 * e.v + .4 * e.r) * (e.day + .9 * e.mor + .1 * e.eve)],
+  ['scops', .19, 11, (e) => (e.su + e.sp) * e.dry * e.eve * (1.7 * e.f + .7 * e.v + .9 * e.r + .7 * e.m)],
+  ['swallow', .13, 9, (e) => (e.su + .9 * e.sp) * e.dry * (1.5 * e.m + .5 * e.v + .3 * e.r) * (1 - .6 * e.eve)],
+  ['mengkong', .18, 6, (e) => e.su * e.rain * (2 * e.v + 1 * e.r + 1 * e.m)],
+  ['woodpecker', .17, 16, (e) => (e.sp + 1.1 * e.wi + .2 * e.au) * e.dry * (1.2 * e.f + .15 * e.m) * (e.day + e.mor + .1 * e.eve)],
+  ['duck', .16, 12, (e) => (1.5 * e.wi + .4 * e.au + .2 * e.sp) * (1.4 * e.r + .15 * e.v)],
+  ['owl', .24, 25, (e) => 1.2 * e.wi * e.eve * (1.2 * e.f + .3 * e.r + .3 * e.m)],
 ];
 /** 지금 상황에서 들릴 소리 하나를 고른다. 나올 만한 것이 적으면 조용히 넘긴다 */
 export function pick(e, t, last, rnd = Math.random) { let sum = 0; const W = EVENTS.map(([n, , gap, w]) => { const x = t - (last[n] ?? -1e9) < gap ? 0 : Math.max(0, w(e)); sum += x; return x; }); if (rnd() > sum / (sum + .35)) return null; let k = rnd() * sum; for (let i = 0; i < W.length; i++) if (W[i] && (k -= W[i]) <= 0) return EVENTS[i]; return null; }
-export const scene = (w, timeKey, rain, wind) => ({ f: w[0], v: w[1], r: w[2], m: w[3], mor: +(timeKey === 'morning'), day: +(timeKey === 'day'), eve: +(timeKey === 'sunset'), rain, dry: 1 - rain, wind: clamp((wind - 1) / 1.3) * (1 - rain) });
+export const scene = (w, timeKey, rain, wind, sea = 'autumn', snow = 0, grey = 0) => ({ sp: +(sea === 'spring'), su: +(sea === 'summer'), au: +(sea === 'autumn'), wi: +(sea === 'winter'), snow, f: w[0], v: w[1], r: w[2], m: w[3], mor: +(timeKey === 'morning'), day: +(timeKey === 'day'), eve: +(timeKey === 'sunset'), rain, dry: (1 - rain) * (1 - .55 * snow) * (1 - .25 * grey), wind: clamp((wind - 1) / 1.3) * (1 - rain) });
 export class Sound {
   constructor() { this.vol = .5; this.muted = false; this.ready = false; this.levels = {}; this.pcm = {}; this.bufs = {}; this.last = {}; this.log = []; this.nextEv = 0; this.wait = Object.keys(VOICES).flatMap((k) => k.startsWith('loop') ? [[k, 0]] : [[k, 0], [k, 1]]).sort((a, b) => a[1] - b[1]); }
   /** 출발 화면이 떠 있는 동안 소리를 하나씩 만들어 둔다 */
   prepare() { const step = () => { const j = this.wait.shift(); if (!j) return; const [k, n] = j, sr = RATE[k] || 32000, d = VOICES[k](sr, seeded(1234 + n * 777 + k.length * 91)); (this.pcm[k] ||= []).push([sr, d]); if (this.ready) this.hook(k); setTimeout(step, 40); }; setTimeout(step, 200); }
-  hook(k) { for (const [sr, d] of this.pcm[k].splice(0)) { const b = this.ctx.createBuffer(1, d.length, sr); b.copyToChannel(d, 0); (this.bufs[k] ||= []).push(b); if (k.startsWith('loop')) { const L = this.L, out = L[{ loopNight: 'night', loopMeadow: 'meadow', loopCicada: 'cicada', loopDrops: 'drops', loopTractor: 'tractor' }[k]]; for (const [rate, pan] of k === 'loopTractor' ? [[1, .6]] : [[1, -.65], [.94, .65]]) { const p = this.ctx.createStereoPanner(); p.pan.value = pan; this.chain(this.loop(b, rate), p, out); } } } }
+  hook(k) { for (const [sr, d] of this.pcm[k].splice(0)) { const b = this.ctx.createBuffer(1, d.length, sr); b.copyToChannel(d, 0); (this.bufs[k] ||= []).push(b); if (k.startsWith('loop')) { const L = this.L, out = L[{ loopNight: 'night', loopMeadow: 'meadow', loopCicada: 'cicada', loopDrops: 'drops', loopTractor: 'tractor', loopFrogs: 'frogs', loopMaemi: 'maemi', loopMalmae: 'malmae' }[k]]; for (const [rate, pan] of k === 'loopTractor' ? [[1, .6]] : [[1, -.65], [.94, .65]]) { const p = this.ctx.createStereoPanner(); p.pan.value = pan; this.chain(this.loop(b, rate), p, out); } } } }
   async start() { if (this.ready) { if (this.ctx.state !== 'running') await this.ctx.resume(); return; } const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.ready = true; this.build(c); if (c.state !== 'running') await c.resume().catch(() => {}); }
   noise(c, sec, kind) { const n = (c.sampleRate * sec) | 0, b = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let l = 0, p0 = 0, p1 = 0, p2 = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (kind === 'brown') { l = (l + .02 * w) / 1.02; d[i] = l * 3.5; } else if (kind === 'pink') { p0 = .99765 * p0 + w * .099; p1 = .963 * p1 + w * .2965; p2 = .57 * p2 + w * 1.0527; d[i] = (p0 + p1 + p2 + w * .1848) * .16; } else d[i] = w; } const f = Math.min(4000, n >> 3); for (let i = 0; i < f; i++) { const t = i / f; d[i] = d[i] * Math.sqrt(t) + d[n - f + i] * Math.sqrt(1 - t); } } b.usable = (n - Math.min(4000, n >> 3)) / c.sampleRate; return b; }
   loop(buf, rate = 1) { const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.loopEnd = buf.usable || buf.duration; s.playbackRate.value = rate; s.start(0, Math.random() * buf.duration * .8); return s; }
@@ -54,7 +63,7 @@ export class Sound {
     // 강물: 세 대역의 흐름 + 불규칙한 방울
     { L.river = this.gain(); for (const [f, q, g, r] of [[420, .6, .8, .7], [1150, .8, .5, 1], [3400, .7, .16, 1.2]]) { const a = this.gain(g), o = c.createOscillator(), og = this.gain(g * .3); o.frequency.value = .13 + Math.random() * .3; o.connect(og); og.connect(a.gain); o.start(); this.chain(this.loop(pink, r), this.filt('bandpass', f, q), a, L.river); } this.pan = c.createStereoPanner(); this.pan.pan.value = .45; this.chain(L.river, this.pan, this.master); }
     // 풀벌레·매미·빗방울·경운기: 만들어 둔 반복 소리. 먼 소리는 고역을 깎고 울림을 섞는다
-    for (const [k, lp, rv] of [['night', 9000, .5], ['meadow', 9500, .25], ['cicada', 8000, .7], ['drops', 7000, .1], ['tractor', 900, .6]]) { L[k] = this.gain(); const f = this.filt('lowpass', lp); this.chain(L[k], f, this.master); const g = this.gain(rv); this.chain(f, g, this.rev); }
+    for (const [k, lp, rv] of [['night', 9000, .5], ['meadow', 9500, .25], ['cicada', 8000, .7], ['drops', 7000, .1], ['tractor', 900, .6], ['frogs', 5200, .35], ['maemi', 8500, .45], ['malmae', 7500, .5]]) { L[k] = this.gain(); const f = this.filt('lowpass', lp); this.chain(L[k], f, this.master); const g = this.gain(rv); this.chain(f, g, this.rev); }
     // 비: 넓게 깔리는 빗소리 + 숲에서는 잎에 부딪는 낮은 결 + 젖은 노면을 가르는 물소리
     { L.rain = this.gain(); this.chain(this.loop(white), this.filt('highpass', 1100), this.filt('lowpass', 6500), L.rain, this.master); L.canopy = this.gain(); this.chain(this.loop(pink, .9), this.filt('bandpass', 900, .5), L.canopy, this.master); L.spray = this.gain(); this.chain(this.loop(white, 1.1), this.filt('bandpass', 3600, .6), L.spray, this.master); }
     // 바람 부는 날: 벼와 억새의 마른 결, 전깃줄 우는 소리
@@ -64,17 +73,19 @@ export class Sound {
   /** 거리감을 주어 한 번 울린다 */
   shot(ev, t) { const [k, g] = ev, B = this.bufs[k]; if (!B) return false; const c = this.ctx, s = c.createBufferSource(), far = Math.random(), big = k === 'bell' || k === 'thunder' || k === 'geese'; s.buffer = B[Math.random() * B.length | 0]; s.playbackRate.value = k === 'bell' ? 1 : .95 + Math.random() * .1; const lp = this.filt('lowpass', big ? 3500 : 9000 - 5500 * far), a = this.gain(g * (big ? 1 : 1 - .65 * far)), p = c.createStereoPanner(); p.pan.value = (Math.random() * 1.6 - .8) * (big ? .5 : 1); this.chain(s, lp, a, p, this.L.birds); s.start(t); s.onended = () => p.disconnect(); this.last[k] = t; this.log.push([k, +t.toFixed(1)]); if (this.log.length > 60) this.log.shift(); return true; }
   applyVol() { if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : this.vol * this.vol * 1.2, this.ctx.currentTime, .08); }
-  update(r, w, timeKey, riverDist, wx = 'clear', windN = 1, rain = 0) {
-    if (!this.ready) return; const c = this.ctx, t = c.currentTime, L = this.L, S = (k, v, tc = .18) => { this.levels[k] = v; L[k].gain.setTargetAtTime(v, t, tc); }, v = r.v, q = clamp(v / 13), e = scene(w, timeKey, rain, windN), near = riverDist < 1e6 ? Math.pow(clamp(1 - (riverDist - 8) / 85), 2) : 0;
+  update(r, w, timeKey, riverDist, wx = 'clear', windN = 1, rain = 0, sea = 'autumn', snow = 0) {
+    if (!this.ready) return; const c = this.ctx, t = c.currentTime, L = this.L, S = (k, v, tc = .18) => { this.levels[k] = v; L[k].gain.setTargetAtTime(v, t, tc); }, v = r.v, q = clamp(v / 13), e = scene(w, timeKey, rain, windN, sea, snow, +(wx === 'cloud')), hush = 1 - .35 * snow, near = riverDist < 1e6 ? Math.pow(clamp(1 - (riverDist - 8) / 85), 2) : 0;
     const gust = .72 + .28 * Math.sin(t * .7) * Math.sin(t * .31 + 1), blow = e.wind * (.45 + .55 * Math.pow(.5 + .5 * Math.sin(t * .53 + Math.sin(t * .19) * 2), 1.5)), calm = 1 - .45 * e.wind;
     S('wind', .018 + Math.pow(q, 1.5) * .46 * gust + .15 * blow, .35); S('rumble', Math.pow(q, 1.8) * .32 * gust + .13 * blow, .35); this.windF.frequency.setTargetAtTime(260 + 850 * q + 260 * blow, t, .4);
-    S('leaves', (.010 + .05 * e.f + .015 * e.v) * (.7 + .5 * gust) * (1 + 3.2 * blow) * (1 - .5 * rain), .6); S('reed', (.0025 + .034 * blow) * (e.v + .7 * e.r + .3 * e.m) * e.dry, .6); this.reedF.frequency.setTargetAtTime(3400 + 1800 * blow, t, .5); S('wire', .030 * blow * (e.m + .6 * e.v + .4 * e.r), .8); for (const [b, f] of this.wireF) b.frequency.setTargetAtTime(f * (.92 + .16 * blow), t, .8);
-    S('tire', Math.pow(q, 1.15) * .11 * (Math.abs(r.lat) > 3.55 ? 2.1 : 1) * (1 - .35 * rain), .12); this.tireF.frequency.setTargetAtTime(420 + 760 * q, t, .15); this.tireS.playbackRate.setTargetAtTime(.45 + .6 * q, t, .15); S('spray', rain * Math.pow(q, 1.3) * .055, .15);
+    S('leaves', (.010 + .05 * e.f + .015 * e.v) * (.7 + .5 * gust) * (1 + 3.2 * blow) * (1 - .5 * rain) * (1 - .6 * e.wi - .25 * e.sp) * hush, .6); S('reed', (.0025 + .034 * blow) * (e.v + .7 * e.r + .3 * e.m) * e.dry * (e.au + .8 * e.wi + .5 * e.su + .3 * e.sp), .6); this.reedF.frequency.setTargetAtTime(3400 + 1800 * blow, t, .5); S('wire', (.030 + .012 * e.wi) * Math.max(blow, .16 * e.wi) * (e.m + .6 * e.v + .4 * e.r), .8); for (const [b, f] of this.wireF) b.frequency.setTargetAtTime(f * (.92 + .16 * blow), t, .8);
+    S('tire', Math.pow(q, 1.15) * .11 * (Math.abs(r.lat) > 3.55 ? 2.1 : 1) * (1 - .35 * rain) * (1 - .3 * snow), .12); this.tireF.frequency.setTargetAtTime(420 + 760 * q, t, .15); this.tireS.playbackRate.setTargetAtTime(.45 + .6 * q, t, .15); S('spray', rain * Math.pow(q, 1.3) * .055, .15);
     S('rain', rain * (.013 + .005 * (e.v + e.r + e.m)), .8); S('canopy', rain * (.045 + .10 * e.f), .8); S('drops', rain * (.050 + .03 * e.f), .8);
     const on = r.coasting ? 1 : 0; S('hub', on * (.030 + .032 * q), on ? .05 : .03); this.hub.playbackRate.setTargetAtTime(clamp(v / 2.12 * 36 * .02, .05, 6), t, .06); S('chain', r.cadence > .5 ? .009 + .013 * r.effort : 0, .08); this.chainL.frequency.setTargetAtTime(clamp(r.cadence * 5.4, 6, 60), t, .1);
-    S('river', near * (.46 + .2 * rain), .5); // 비가 오면 물이 분다
-    S('night', (.010 + .055 * e.eve + .022 * e.mor + .02 * rain * (e.eve + .3)) * (.5 * e.f + .9 * e.v + .7 * e.r + .7 * e.m) * calm * (1 - .55 * rain), 1); S('meadow', e.dry * calm * (e.day + .45 * e.mor + .1 * e.eve) * .052 * (e.v + .6 * e.r + .5 * e.m + .1 * e.f), 1); S('cicada', e.dry * calm * (e.day + .25 * e.eve) * .034 * (e.f + .25 * e.r + .2 * e.m), 1);
-    S('tractor', e.dry * (e.day + .7 * e.mor) * (.055 * e.v + .02 * e.m) * clamp(Math.sin(t * .085) * 2.2 - .3), 2); this.revG.gain.setTargetAtTime(.22 + .45 * e.f, t, .8);
+    S('river', near * (.46 + .2 * rain) * (1 - .4 * e.wi), .5); // 비가 오면 물이 분다
+    S('night', (.010 + .055 * e.eve + .022 * e.mor + .02 * rain * (e.eve + .3)) * (.5 * e.f + .9 * e.v + .7 * e.r + .7 * e.m) * calm * (1 - .55 * rain) * (e.au + .55 * e.su), 1); S('meadow', (e.au + .6 * e.su) * e.dry * calm * (e.day + .45 * e.mor + .1 * e.eve) * .052 * (e.v + .6 * e.r + .5 * e.m + .1 * e.f), 1); S('cicada', e.au * e.dry * calm * (e.day + .25 * e.eve) * .034 * (e.f + .25 * e.r + .2 * e.m), 1);
+    S('maemi', e.su * e.dry * calm * (e.day + .75 * e.mor + .15 * e.eve) * .046 * (e.f + .75 * e.m + .5 * e.r + .35 * e.v), 1); S('malmae', e.su * e.dry * calm * (e.day + .1 * e.mor + .25 * e.eve) * .024 * (.6 * e.f + e.m + .5 * e.r + .3 * e.v), 1.5);
+    S('frogs', (e.sp + .8 * e.su) * (.9 * e.eve + .10 * e.mor + .04 * e.day + .45 * rain * (1 - .6 * e.eve)) * .085 * (e.v + .5 * e.r + .45 * e.m + .06 * e.f), 1.2);
+    S('tractor', (1 - .9 * e.wi) * e.dry * (e.day + .7 * e.mor) * (.055 * e.v + .02 * e.m) * clamp(Math.sin(t * .085) * 2.2 - .3), 2); this.revG.gain.setTargetAtTime(.22 + .45 * e.f, t, .8);
     if (t > this.nextEv) { const ev = pick(e, t, this.last); if (ev) this.shot(ev, t + .05); this.nextEv = t + 1.6 + Math.random() * 5.5; }
   }
   rms() { if (!this.ready) return 0; const b = new Float32Array(2048); this.an.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return Math.sqrt(s / b.length); }

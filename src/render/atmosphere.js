@@ -1,5 +1,6 @@
 // 하늘색·대기 원근·바람을 모든 재질이 공유한다.
 import * as THREE from 'three';
+import { SEASONS } from '../world/season.js';
 // 가까운 그림자맵이 끝나는 곳부터 먼 나무 그림자 지도(shade.js)로 서서히 넘어간다
 THREE.ShaderChunk.shadowmap_pars_fragment = `uniform sampler2D tFS; uniform vec4 uFS0, uFS1;
 float farShade(vec3 sc){ vec3 l = vec3((sc.xy*2.-1.)*uFS0.x + uFS0.yz, uFS0.w + 219. - sc.z*419.); vec2 uv = (l.xy - uFS1.yz)*uFS1.x + .5, e = abs(uv - .5); float k = 1. - smoothstep(.40, .5, max(e.x, e.y)); if(k <= 0.) return 1.;
@@ -10,7 +11,7 @@ export const U = {
   tFS: { value: null }, uFS0: { value: new THREE.Vector4(1, 0, 0, 0) }, uFS1: { value: new THREE.Vector4(1, 1e6, 0, 0) }, basis: new THREE.Matrix4(), uDi: { value: 0 },
   uTime: { value: 0 }, uSunDir: { value: v3(0, 1, 0) }, uSunGlow: { value: v3(1, 1, 1) }, uHorizon: { value: v3(1, 1, 1) }, uZenith: { value: v3(1, 1, 1) },
   uFog: { value: new THREE.Vector4(.0006, .004, .012, 0) }, // 기본 농도, 저층 안개 농도, 저층 감쇠, 기준 높이
-  uSunLight: { value: v3(1, 1, 1) }, uAmb: { value: v3(1, 1, 1) }, uGlowAmt: { value: 1 }, uWind: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uClouds: { value: new THREE.Vector4(.45, 1, 1, 1) }, uCloudDark: { value: v3(.6, .65, .75) },
+  uSunLight: { value: v3(1, 1, 1) }, uAmb: { value: v3(1, 1, 1) }, uGlowAmt: { value: 1 }, uWind: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uFall: { value: 0 }, uSnow: { value: 0 }, uClouds: { value: new THREE.Vector4(.45, 1, 1, 1) }, uCloudDark: { value: v3(.6, .65, .75) },
 };
 export const SKY_GLSL = /* glsl */`
 uniform vec3 uSunDir, uSunGlow, uHorizon, uZenith; uniform vec4 uFog; uniform float uGlowAmt;
@@ -66,11 +67,19 @@ export const TIMES = {
   sunset: { label: '노을', az: 284, el: 9.5, sun: hex('#ffb878', 4.3), glow: hex('#ffa45c', .95), horizon: hex('#e8c4a0', .74), zenith: hex('#5f86b8', .5), sky: hex('#a3b4d4', 1.0), ground: hex('#8a7458', .5), fog: [.0003, .0016, .02, 2], cloud: .56, exposure: 1.42, warm: .025, shaft: .9 },
 };
 export const TIME_KEYS = Object.keys(TIMES);
-export const WEATHER = { clear: '맑음', wind: '바람', rain: '비' }; export const WEATHER_KEYS = Object.keys(WEATHER);
-const flat = (t, wx = 'clear') => {
-  const c = base(t); c.push(1, 0, 0); // [28] 바람, [29] 젖은 정도, [30] 빗줄기
+export const WEATHER = { clear: '맑음', cloud: '흐림', wind: '바람', rain: '비' }; export const WEATHER_KEYS = Object.keys(WEATHER);
+export const weatherName = (wx, sea) => wx === 'rain' && sea === 'winter' ? '눈' : WEATHER[wx];
+const flat = (t, wx = 'clear', sea = 'autumn') => {
+  const c = base(t); c.push(1, 0, 0, 0, sea === 'winter' ? .66 : 0, wx === 'cloud' ? .9 : wx !== 'rain' ? 0 : sea === 'winter' ? .97 : .72); // [28] 바람, [29] 젖은 정도, [30] 빗줄기, [31] 눈발, [32] 쌓인 눈, [33] 하늘을 덮은 층구름
+  const tone = (i, k) => { for (let j = 0; j < 3; j++) c[i + j] *= k[j]; }; c[1] += SEASONS[sea].el * (t.el > 30 ? 1 : .05); // 계절마다 해의 높이가 다르다
+  if (sea === 'spring') { tone(8, [1.03, 1.01, .98]); tone(11, [1.12, 1.06, .96]); c[20] *= 1.35; c[21] *= 1.3; }
+  if (sea === 'summer') { tone(2, [1.04, 1.03, 1.02]); tone(11, [.92, 1.0, 1.04]); c[20] *= 1.2; c[21] *= 1.5; c[24] += .06; }
+  if (sea === 'winter') { tone(2, [.92, .92, .95]); tone(8, [.98, 1.0, 1.04]); tone(11, [.96, 1.0, 1.04]); tone(14, [.90, .92, .98]); tone(17, [1.25, 1.35, 1.7]); c[20] *= .85; c[24] -= .08; c[25] *= .93; }
+  const grey = (i, m, t3, keep = .15) => { const l = c[i] * .3 + c[i + 1] * .55 + c[i + 2] * .15; for (let k = 0; k < 3; k++) c[i + k] = (l * t3[k] * (1 - keep) + c[i + k] * keep) * m; };
+  if (wx === 'cloud') { for (let i = 2; i < 5; i++) c[i] *= .17; for (let i = 5; i < 8; i++) c[i] *= .2; grey(8, .84, [.97, 1, 1.04], .28); grey(11, 1.42, [.96, 1, 1.05], .22); grey(14, 1.36, [.97, 1, 1.04], .2); c[20] = c[20] * 1.35 + .0002; c[21] = c[21] * .85 + .0004; c[24] = 1.04; c[27] *= .12; c[28] = .8; c[26] *= .5; }
   if (wx === 'wind') { c[28] = 2.3; c[24] += .07; c[20] *= .85; c[21] *= .7; }
-  if (wx === 'rain') { const grey = (i, m, t3) => { const l = c[i] * .3 + c[i + 1] * .55 + c[i + 2] * .15; for (let k = 0; k < 3; k++) c[i + k] = (l * t3[k] * .85 + c[i + k] * .15) * m; }; for (let i = 2; i < 5; i++) c[i] *= .09; for (let i = 5; i < 8; i++) c[i] *= .12; grey(8, .74, [.95, 1, 1.05]); grey(11, 1.25, [.95, 1, 1.06]); grey(14, 1.12, [.95, 1, 1.06]); c[20] = c[20] * 1.6 + .0009; c[21] = c[21] * .7 + .0012; c[24] = 1.12; c[26] -= .012; c[27] *= .05; c[28] = 1.35; c[29] = 1; c[30] = 1; }
+  if (wx === 'rain') { for (let i = 2; i < 5; i++) c[i] *= .09; for (let i = 5; i < 8; i++) c[i] *= .12; grey(8, .74, [.95, 1, 1.05]); grey(11, 1.25, [.95, 1, 1.06]); grey(14, 1.12, [.95, 1, 1.06]); c[20] = c[20] * 1.6 + .0009; c[21] = c[21] * .7 + .0012; c[24] = 1.12; c[26] -= .012; c[27] *= .05; c[28] = 1.35; c[29] = 1; c[30] = 1;
+    if (sea === 'winter') { c[28] = .8; c[29] = .25; c[30] = 0; c[31] = 1; c[32] = .95; tone(8, [1.16, 1.16, 1.16]); tone(14, [1.1, 1.1, 1.1]); c[20] += .0012; } }
   return c; };
 const base = (t) => [t.az, t.el, ...t.sun, ...t.glow, ...t.horizon, ...t.zenith, ...t.sky, ...t.ground, ...t.fog, t.cloud, t.exposure, t.warm, t.shaft];
 
@@ -92,24 +101,25 @@ export class Atmosphere {
           float lit = clamp(.62 + (n-n2)*3.2, 0., 1.); float mu = max(dot(d,uSunDir),0.);
           vec3 cc = mix(uCloudDark, uSunLight*.27 + uZenith*.3, lit) + uSunGlow*pow(mu,10.)*(1.-a*.7)*.5;
           float ci = smoothstep(.5,.85, texture2D(tNoise, vec2(p.x*.07+p.y*.03, p.y*.045)+.4).r)*.12; c = mix(c, uSunLight*.24+uHorizon*.35, ci*smoothstep(.1,.5,d.y));
-          c = mix(c, cc, a*smoothstep(.02,.2,d.y)*.9); }
+          c = mix(c, cc, a*smoothstep(.02,.2,d.y)*.9);
+          if(uClouds.y > .01){ float big = texture2D(tNoise, p*.021+.13).r*.55 + n*.45, wis = (n-n2)*.9; vec3 st = mix(uHorizon, uZenith*.55 + uHorizon*.45, smoothstep(.05,.7,d.y)); st *= .80 + .55*smoothstep(.30,.72,big) + wis; c = mix(c, st, uClouds.y*smoothstep(.0,.10,d.y)); } } // 흐린 날: 결이 큰 층구름
         ${disk ? 'float m = dot(d,uSunDir); c += uSunLight * smoothstep(.99992,.99997,m) * 11.*(1.-smoothstep(.75,1.,uClouds.x));' : 'c = d.y < 0. ? mix(uHorizon*.6, vec3(.16,.17,.09)*uSunLight*.12, smoothstep(0.,.25,-d.y)) : c;'}
         gl_FragColor = vec4(c,1.); }`,
     });
     this.mesh = new THREE.Mesh(geo, mk(true)); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; scene.add(this.mesh);
     this.envScene = new THREE.Scene(); const em = new THREE.Mesh(geo, mk(false)); em.frustumCulled = false; this.envScene.add(em); this.envMesh = em;
     this.pmrem = new THREE.PMREMGenerator(renderer); this.env = null; this.envUsers = [];
-    this.key = 'day'; this.wx = 'clear'; this.cur = flat(TIMES.day); this.goal = this.cur.slice(); this.envAge = 1e9; this.dirty = true;
+    this.key = 'day'; this.wx = 'clear'; this.sea = 'autumn'; this.cur = flat(TIMES.day); this.goal = this.cur.slice(); this.envAge = 1e9; this.dirty = true;
   }
   setNoise(t) { this.mesh.material.uniforms.tNoise.value = t; this.envMesh.material.uniforms.tNoise.value = t; }
-  set(key, instant, wx = this.wx) { this.key = key; this.wx = wx; this.goal = flat(TIMES[key], wx); let da = this.goal[0] - this.cur[0]; if (Math.abs(da) > 180) this.goal[0] -= 360 * Math.sign(da); if (instant) { this.cur = this.goal.slice(); } this.dirty = true; }
+  set(key, instant, wx = this.wx, sea = this.sea) { this.key = key; this.wx = wx; this.sea = sea; this.goal = flat(TIMES[key], wx, sea); let da = this.goal[0] - this.cur[0]; if (Math.abs(da) > 180) this.goal[0] -= 360 * Math.sign(da); if (instant) { this.cur = this.goal.slice(); } this.dirty = true; }
   update(dt, focus, dirX, dirZ) {
     U.uTime.value += dt; const c = this.cur, k = 1 - Math.exp(-dt * .9); let moving = 0;
     for (let i = 0; i < c.length; i++) { const d = this.goal[i] - c[i]; if (Math.abs(d) > 1e-4) { c[i] += d * k; moving = Math.max(moving, Math.abs(d) / (Math.abs(this.goal[i]) + .1)); } }
     const az = c[0] * Math.PI / 180, el = c[1] * Math.PI / 180; // 태양은 시간대를 바꿀 때만 움직인다. 늘 조금씩 움직이면 그림자 가장자리가 기어간다
     U.uSunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     U.uSunLight.value.fromArray(c, 2); U.uSunGlow.value.fromArray(c, 5); U.uHorizon.value.fromArray(c, 8); U.uZenith.value.fromArray(c, 11);
-    U.uAmb.value.fromArray(c, 14); U.uFog.value.fromArray(c, 20); U.uClouds.value.x = c[24]; this.exposure = c[25]; this.warm = c[26]; this.shaft = c[27]; U.uWind.value = c[28]; U.uWet.value = c[29]; U.uRain.value = this.rain = c[30];
+    U.uAmb.value.fromArray(c, 14); U.uFog.value.fromArray(c, 20); U.uClouds.value.x = c[24]; U.uClouds.value.y = c[33]; this.exposure = c[25]; this.warm = c[26]; this.shaft = c[27]; U.uWind.value = c[28]; U.uWet.value = c[29]; U.uRain.value = this.rain = c[30]; U.uFall.value = this.fall = c[31]; U.uSnow.value = c[32];
     U.uCloudDark.value.copy(U.uHorizon.value).multiplyScalar(.62 + .24 * c[29]).addScaledVector(U.uZenith.value, .25);
     this.sun.color.setRGB(c[2], c[3], c[4]); this.sun.intensity = 1; this.hemi.color.setRGB(c[14], c[15], c[16]); this.hemi.groundColor.setRGB(c[17], c[18], c[19]); this.hemi.intensity = 1.9;
     // 그림자 영역: 시선 앞쪽으로 밀고 텍셀에 맞춰 떨림을 없앤다

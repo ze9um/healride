@@ -4,10 +4,14 @@ import { addIndex, useLods } from '../render/lod.js';
 import { height, mask, field, WORLD, PAD } from './route.js';
 import { hook, U } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
+import { S } from './season.js';
 
 export const CROP_GLSL = /* glsl */`
 vec3 cropColor(float r){ // 벼 익은 정도와 밭 종류
   vec3 gold = mix(vec3(.40,.36,.085), vec3(.62,.42,.10), smoothstep(.0,.45,r)); 
+  if(uSea.y > .5) return r > .74 ? (r > .87 ? vec3(.10,.22,.045) : vec3(.15,.27,.06)) : mix(vec3(.115,.26,.045), vec3(.15,.30,.055), smoothstep(.0,.6,r)); // 여름: 푸른 벼와 콩밭
+  if(uSea.x > .5) return r < .35 ? vec3(.15,.31,.055) : r > .87 ? vec3(.52,.42,.045) : vec3(.20,.145,.085); // 봄: 청보리, 유채, 갈아 둔 논
+  if(uSea.w > .5) return r > .74 ? (r > .87 ? vec3(.16,.21,.09) : vec3(.24,.175,.11)) : vec3(.36,.285,.165); // 겨울: 벼 그루터기, 월동 채소
   if(r > .74) return r > .87 ? vec3(.17,.27,.07) : vec3(.30,.215,.12);
   return gold; }`;
 const B0 = 250, B1 = 292; // 성긴 타일과 촘촘한 타일이 점묘로 섞이는 거리
@@ -15,20 +19,21 @@ export const CAN = { value: new THREE.Vector3(1, 1, 1) }; // 먼 숲 지형 색�
 export function terrainMaterial(k = 0) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
   return hook(m, (sh) => {
-    Object.assign(sh.uniforms, { uCan: CAN, tG: { value: T.grass }, tD: { value: T.grass_dry }, tS: { value: T.dirt }, tR: { value: T.rock }, tV: { value: T.gravel }, tC: { value: T.canopy }, tCn: { value: T.canopy_n }, tN: { value: T.noise } });
+    Object.assign(sh.uniforms, { uSea: S.uSea, uTg: S.uTg, uSnow: U.uSnow, uCan: CAN, tG: { value: T.grass }, tD: { value: T.grass_dry }, tS: { value: T.dirt }, tR: { value: T.rock }, tV: { value: T.gravel }, tC: { value: T.canopy }, tCn: { value: T.canopy_n }, tN: { value: T.noise } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aM; varying vec4 vM; varying vec3 vW; varying vec3 vNw;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vM = aM; vW = position; vNw = normal; { float d = distance(position, cameraPosition); transformed.y += 8.*smoothstep(.55,.95,aM.x)*smoothstep(380.,800.,d); } // 먼 숲은 지형 자체를 수관 높이로 올려, 나무가 사라져도 능선이 그대로다');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vM; varying vec3 vW; varying vec3 vNw; uniform float uWet; uniform vec3 uCan; uniform sampler2D tG,tD,tS,tR,tV,tC,tCn,tN; vec3 gNp; float gAO; ${CROP_GLSL}
+      varying vec4 vM; varying vec3 vW; varying vec3 vNw; uniform float uWet; uniform vec3 uCan; uniform sampler2D tG,tD,tS,tR,tV,tC,tCn,tN; vec3 gNp; float gAO, gFl; uniform vec4 uSea, uTg; uniform float uSnow; ${CROP_GLSL}
       vec3 triRock(vec3 p, vec3 n){ vec3 w = abs(n); w /= w.x+w.y+w.z; return texture2D(tR,p.zy*.16).rgb*w.x + texture2D(tR,p.xz*.16).rgb*w.y + texture2D(tR,p.xy*.16).rgb*w.z; }`)
       .replace('#include <map_fragment>', `
-      { float dist = length(vAtm); ${k ? `float bt = smoothstep(${B0}., ${B1}., dist); if(${k === 1 ? 'bt > ditherT()' : 'bt <= ditherT()'}) discard;` : ''} vec2 p = vW.xz; vec3 nz = texture2D(tN, p*.0031).rgb, nz2 = texture2D(tN, p*.021).rgb; gNp = vec3(0.); gAO = 1.;
+      { float dist = length(vAtm); ${k ? `float bt = smoothstep(${B0}., ${B1}., dist); if(${k === 1 ? 'bt > ditherT()' : 'bt <= ditherT()'}) discard;` : ''} vec2 p = vW.xz; vec3 nz = texture2D(tN, p*.0031).rgb, nz2 = texture2D(tN, p*.021).rgb; gNp = vec3(0.); gAO = 1.; gFl = 0.;
         float near = 1. - smoothstep(25., 140., dist);
         vec3 g1 = texture2D(tG, p*.37).rgb, g2 = texture2D(tD, p*.29 + .3).rgb, g3 = texture2D(tG, p*.043).rgb;
         vec3 grass = mix(g1*vec3(1.35,1.12,.9), g2*vec3(1.75,1.55,1.05), smoothstep(.36,.62, nz2.r*.6+nz.g*.4)); grass = mix(grass, grass*(.55+g3*2.4), .45); grass *= .78+.5*nz.r; { float far1 = smoothstep(35.,110.,dist); float tuft2 = texture2D(tN, p*.11).g, tuft3 = texture2D(tN, p*.043+.5).r; vec3 dryc = vec3(dot(grass,vec3(.5)))*vec3(1.75,1.38,.62); grass = mix(grass, dryc, smoothstep(.42,.62,tuft3*.6+tuft2*.4)*.62*(.35+.65*far1)); grass *= mix(1., .55+.9*tuft2, far1); }
+        grass = mix(grass, dot(grass, vec3(.42))*uTg.rgb, uTg.w);
         vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.25,1.12,.95);
         // 숲 바닥: 낙엽과 흙
-        vec3 litter = soil*mix(vec3(.72,.62,.46), vec3(1.25,.85,.45), smoothstep(.45,.7,nz2.g)); litter = mix(litter, grass*.7, smoothstep(.52,.68,nz2.b)*.7);
+        vec3 litter = soil*mix(vec3(.72,.62,.46), vec3(1.25,.85,.45), smoothstep(.45,.7,nz2.g)); litter = mix(litter, grass*.7, smoothstep(.52,.68,nz2.b)*.7); if(uSea.x + uSea.y > .5) litter = mix(litter, grass*.62, uSea.y*.62 + uSea.x*.30);
         vec3 col = grass; float fo = vM.x;
         col = mix(col, litter, smoothstep(.25,.75,fo));
         // 논밭
@@ -37,6 +42,7 @@ export function terrainMaterial(k = 0) {
           crop *= .72 + .5*tuft; crop *= mix(1., .55+.6*row, rowA*.8); crop *= .86+.3*nz2.r; 
           if(vM.w > .74 && vM.w < .87) crop = mix(crop, soil*1.2, .5*(1.-row));
           float bund = 1.-smoothstep(.75+.35*nz2.g, 1.15+.35*nz2.g, e); vec3 pc = mix(crop, grass*.95, bund); pc *= 1. - .45*(smoothstep(1.,1.3,e)-smoothstep(1.3,2.2,e))*near;
+          if(uSea.x > .5 && vM.w > .35 && vM.w < .74){ gFl = (1.-bund)*smoothstep(.35,.65,vM.y)*smoothstep(.40,.47, vM.w*.75 + nz2.g*.35); pc = mix(pc, soil*vec3(.42,.40,.36), gFl); } // 물 댄 논
           col = mix(col, pc, smoothstep(.35,.65,vM.y)); }
         // 강자갈과 젖은 가장자리
         vec3 gv = texture2D(tV, p*.42).rgb; gv = mix(gv, texture2D(tV, p*.13).rgb, .4)*1.05; col = mix(col, gv, smoothstep(.35,.7, vM.z + (nz2.r-.5)*.5));
@@ -44,10 +50,16 @@ export function terrainMaterial(k = 0) {
         // 원경 숲: 수관 텍스처로 전환
         float far = smoothstep(60.,240.,dist)*smoothstep(.35,.7,fo);
         if(far > .01){ vec2 cp = p/72.; vec3 c0 = texture2D(tC, cp).rgb; c0 *= c0; vec3 c1 = texture2D(tC, cp*.37+.2).rgb; c1 *= c1; vec3 cc = mix(c0, c1, .25); 
-          float pine = smoothstep(.45,.62, nz.b); cc = mix(cc*vec3(1.02,1.04,.95), vec3(.075,.115,.055)*(cc.g*7.), pine*.62); cc *= .8+.45*nz.r; cc = mix(cc, vec3(cc.g*1.35,cc.g*.98,cc.g*.38), smoothstep(.56,.72,nz.g)*.4); cc *= uCan;
+          float pine = smoothstep(.45,.62, nz.b); cc = mix(cc*vec3(1.02,1.04,.95), vec3(.075,.115,.055)*(cc.g*7.), pine*.62); cc *= .8+.45*nz.r; if(uSea.z > .5) cc = mix(cc, vec3(cc.g*1.35,cc.g*.98,cc.g*.38), smoothstep(.56,.72,nz.g)*.4);
+          else { float broad = 1.-pine, sp = texture2D(tN, p*.047).b; if(uSea.x > .5){ cc = mix(cc, cc.g*vec3(1.45,1.62,.50), broad*.85); cc = mix(cc, (cc.g*2.2 + .16)*vec3(1.,.86,.88), broad*smoothstep(.60,.70, sp*.7 + nz2.r*.3)*.85); } // 신록 사이 산벚
+            else if(uSea.y > .5) cc = mix(cc, cc.g*vec3(.70,1.08,.42), .85*broad + .2);
+            else cc = mix(cc*.92, (cc.g*.9 + .035)*vec3(1.20,1.0,.86), broad); } cc *= uCan;
           vec3 cn = texture2D(tCn, cp).rgb*2.-1.; float nf = 1.-smoothstep(900.,3200.,dist); gNp = vec3(cn.x, 0., -cn.y)*far*(.35+.65*nf)*1.1; col = mix(col, cc, far); }
         gAO = mix(1., .52, smoothstep(.4,.9,fo)*(1.-far)*smoothstep(150.,230.,dist)); // 그림자맵 밖 숲 그늘
+        if(uSnow > .01){ float sn = smoothstep(.62 - uSnow*.62, .86 - uSnow*.50, nz2.r*.5 + texture2D(tN, p*.11).g*.3 + nz.g*.2 + .18); sn *= smoothstep(.45,.22,steep)*(1.-.45*fo*(1.-far*.4))*(1.-smoothstep(.35,.7,vM.z)*.4); if(vM.y > .5) sn = max(sn*.92, uSnow*.45); sn *= 1. - .30*far*smoothstep(.45,.62, nz.b); col = mix(col, vec3(.74,.78,.84), sn); }
         diffuseColor.rgb = col*mix(1.,.74,uWet); }`)
+      .replace('#include <opaque_fragment>', `if(gFl > .01){ vec3 Vw = normalize(vAtm*mat3(viewMatrix)); vec2 rp = texture2D(tN, vW.xz*.35 + uTime*.012).rg - texture2D(tN, vW.zx*.31 - uTime*.010).gr; vec3 Nw = normalize(vec3(rp.x*.05, 1., rp.y*.05)); float cv = max(dot(-Vw,Nw),0.); vec3 Rw = reflect(Vw,Nw); Rw.y = abs(Rw.y)+.02; vec3 sk = skyBase(normalize(Rw)); sk = mix(sk*.34, sk, smoothstep(.05,.24,Rw.y)); outgoingLight = mix(outgoingLight, sk, gFl*(.05+.80*pow(1.-cv,2.6))); }
+      #include <opaque_fragment>`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + mat3(viewMatrix)*gNp);')
       .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= gAO; reflectedLight.indirectDiffuse *= mix(1., gAO, .5) * mix(1., .72, smoothstep(.4,.9,vM.x));');
   }, 'terrain' + k);
