@@ -104,11 +104,11 @@ export class Terrain {
     const S = 256, f = {}, n = WORLD / S; let done = 0; this.mk = null; this.stream = WORLD > 8000; /* 넓은 코스: 길에서 먼 땅은 16 m로 성기게, 길가의 촘촘한 땅은 다가갈 때 만든다 */
     const mk = (g, p) => { const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1; p.add(m); return m; }; this.mk = mk;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = i * S - WORLD / 2, z = j * S - WORLD / 2, sp = this.stream && Math.abs(field(x + S / 2, z + S / 2, f).d) > 820, c8 = sp ? 16 : 8, node = { cx: x + S / 2, cz: z + S / 2, sp, lo: mk(tile(x, z, S, c8, sp ? 3 : 1.6), this.group), hi: null };
+      const x = i * S - WORLD / 2, z = j * S - WORLD / 2, sp = this.stream && Math.abs(field(x + S / 2, z + S / 2, f).d) > (PHONE ? 520 : 820), c8 = sp ? 16 : 8, node = { cx: x + S / 2, cz: z + S / 2, sp, lo: mk(tile(x, z, S, c8, sp ? 3 : 1.6), this.group), hi: null };
       let close = false; if (!sp) for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) close ||= Math.abs(field(x + a * 64, z + b * 64, f).d) < 150;
       node.close = close; if (close && !this.stream) { node.hi = new THREE.Group(); this.group.add(node.hi);
         for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { let near = false; const X = x + a * 128, Z = z + b * 128; for (let c = 0; c <= 4; c++) for (let d = 0; d <= 4; d++) near ||= Math.abs(field(X + c * 32, Z + d * 32, f).d) < 52; mk(tile(X, Z, 128, near ? 2 : 4, near ? 0 : .6), node.hi); } }
-      { const g = node.lo.geometry; coarse(g, S / c8, sp ? [2] : [2, 4]); g.computeBoundingBox(); useLods(node.lo, (c) => { const d = Math.hypot(Math.max(0, Math.abs(node.cx - c.position.x) - 128), Math.max(0, Math.abs(node.cz - c.position.z) - 128)); return sp ? (d > 1700 ? 1 : 0) : d > 1700 ? 2 : d > 960 ? 1 : 0; }); }
+      { const g = node.lo.geometry, k = this.ixs ||= {}; /* 같은 간격의 타일은 색인이 같으므로 하나를 함께 쓴다 */ if (k[c8]) { g.setIndex(k[c8].index); g.userData.lv = k[c8].lv; g.setDrawRange(...k[c8].lv[0]); } else { coarse(g, S / c8, sp ? [2] : [2, 4]); k[c8] = { index: g.index, lv: g.userData.lv }; } g.computeBoundingBox(); useLods(node.lo, (c) => { const d = Math.hypot(Math.max(0, Math.abs(node.cx - c.position.x) - 128), Math.max(0, Math.abs(node.cz - c.position.z) - 128)); return sp ? (d > 1700 ? 1 : 0) : d > 1700 ? 2 : d > 960 ? 1 : 0; }); }
       node.i = i >> 2; node.j = j >> 2; this.nodes.push(node); if (++done % 6 === 0) await yieldFn(done / (n * n));
     }
     this.join(mk);

@@ -56,7 +56,7 @@ const pixels = async (url) => { const im = new Image(); im.src = url; await im.d
 export async function loadDem() {
   const u = import.meta.env.BASE_URL + 'uiam/'; const [[a, n], [b, m], [c, k]] = await Promise.all(['ground', 'shore', 'far'].map((f) => pixels(u + f + '.png')));
   GH.n = n; GH.A = new Float32Array(n * n); for (let i = 0; i < n * n; i++) GH.A[i] = (a[i * 4] * 256 + a[i * 4 + 1]) / 40 - D.wl;
-  SH.n = m; SH.A = new Float32Array(m * m); SH.C = new Float32Array(m * m); SH.G = new Float32Array(m * m); SH.R = new Float32Array(m * m); for (let i = 0; i < m * m; i++) { SH.A[i] = (b[i * 4] - 128) / 2; const t = Math.round(b[i * 4 + 1] / 30); SH.C[i] = t === 1 ? 1 : 0; SH.R[i] = b[i * 4 + 2] / 255; SH.G[i] = t === 4 || t === 5 ? 1 : 0; }
+  SH.n = m; SH.A = new Int8Array(m * m); SH.C = new Uint8Array(m * m); SH.G = new Uint8Array(m * m); SH.R = new Uint8Array(m * m); /* A는 0.5 m, R은 1/255 단위 */ for (let i = 0; i < m * m; i++) { SH.A[i] = b[i * 4] - 128; const t = Math.round(b[i * 4 + 1] / 30); SH.C[i] = t === 1 ? 1 : 0; SH.R[i] = b[i * 4 + 2]; SH.G[i] = t === 4 || t === 5 ? 1 : 0; }
   FAR.n = k; FAR.A = new Float32Array(k * k); for (let i = 0; i < k * k; i++) FAR.A[i] = (c[i * 4] * 256 + c[i * 4 + 1]) / 20 - 100 - D.wl;
 }
 /* 3차 B-스플라인: 격자 각이 보이지 않는다 */
@@ -64,7 +64,7 @@ const W3 = (t) => [(1 - t) ** 3 / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * 
 const spl = (G, half, x, z) => { const n = G.n, u = clamp((x / half + 1) * .5) * (n - 1), v = clamp((z / half + 1) * .5) * (n - 1), i = Math.floor(u), j = Math.floor(v), a = W3(u - i), b = W3(v - j); let h = 0; for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) h += a[p] * b[q] * G.A[clamp(j + q - 1, 0, n - 1) * n + clamp(i + p - 1, 0, n - 1)]; return h; };
 export const dem = (x, z) => (FAR.n ? spl(FAR, FAR.half, x, z) : 0);
 /** 물가까지의 거리(m). 물 위는 음수. 64 m까지만 잰다 */
-export const shore = (x, z) => (SH.n ? bil(SH.A, SH.n, 8, x, z) : 60);
+export const shore = (x, z) => (SH.n ? bil(SH.A, SH.n, 8, x, z) / 2 : 60);
 export const DAM = 4862; // 이 남쪽의 물은 댐 아래로 흐르는 강이다
 export const lakes = { low: -15.5 };
 const R_ = {}, C_ = {};
@@ -74,10 +74,10 @@ export function height(x, z) {
     sd = shore(x, z); const jag = snoise(x * .05, z * .05) * 1.4 + snoise(x * .19, z * .19) * .5, wl = z > DAM ? lakes.low : 0; let g = spl(GH, WORLD / 2, x, z);
     /* 표고 자료는 16 m 간격이라 물가에서 뭉개진다. 물가선 자료로 둑과 바닥을 다시 세운다 */
     if (sd + jag < 0) { h = wl - .5 - Math.min(4, -(sd + jag) * .16); forest = 0; gravel = 1 - smooth(2, 7, -sd); }
-    else { const e = sd + jag, bank = wl + .25 + 1.5 * (1 - Math.exp(-e / 2.5)) + e * .10; h = lerp(bank, Math.max(g, wl + 1.8), smooth(8, 46, e)); gravel = (1 - smooth(.6, 3.2, e)) * .9; forest = 1; const tw = bil(SH.G, SH.n, 8, x, z); if (tw > .3) gravel = Math.max(gravel, smooth(.5, .95, tw) * smooth(.0, .5, snoise(x * .02 + 9, z * .02) + .25) * .62); /* 마을의 마당과 공터 */ const pv = bil(SH.R, SH.n, 8, x, z); if (pv > .08) gravel = Math.max(gravel, smooth(.08, .42, pv) * .95); /* 지도에 있는 찻길과 주차장 */ }
+    else { const e = sd + jag, bank = wl + .25 + 1.5 * (1 - Math.exp(-e / 2.5)) + e * .10; h = lerp(bank, Math.max(g, wl + 1.8), smooth(8, 46, e)); gravel = (1 - smooth(.6, 3.2, e)) * .9; forest = 1; const tw = bil(SH.G, SH.n, 8, x, z); if (tw > .3) gravel = Math.max(gravel, smooth(.5, .95, tw) * smooth(.0, .5, snoise(x * .02 + 9, z * .02) + .25) * .62); /* 마을의 마당과 공터 */ const pv = bil(SH.R, SH.n, 8, x, z) / 255; if (pv > .08) gravel = Math.max(gravel, smooth(.08, .42, pv) * .95); /* 지도에 있는 찻길과 주차장 */ }
     const up = Math.max(0, h - 9); if (up > 0) h += smooth(0, 60, up) * ((ridged(x * .0052 + 1.7, z * .0052 + 8, 3) - .42) * 30 + snoise(x * .017, z * .017) * 3 + snoise(x * .06, z * .06) * 1.3);
     h += snoise(x * .07, z * .07) * .14 * smooth(3, 12, sd);
-    if (forest) { const q = snoise(x * .03, z * .03) * 5; forest = bil(SH.C, SH.n, 8, x + q, z + q); mask.town = bil(SH.G, SH.n, 8, x, z); forest = Math.max(forest, smooth(10, 20, h) * (1 - smooth(200, 280, bil(FD, FN, FC, x, z)))); /* 위성 분류가 성겨 비어 보이는 길가 비탈은 사진대로 숲이다 */ if (forest < .4 && bil(SH.R, SH.n, 8, x, z) < .05) forest = Math.max(forest, smooth(.30, .42, snoise(x * .017 + 31, z * .017 + 7)) * .7); /* 들판 사이의 작은 숲 */ }
+    if (forest) { const q = snoise(x * .03, z * .03) * 5; forest = bil(SH.C, SH.n, 8, x + q, z + q); mask.town = bil(SH.G, SH.n, 8, x, z); forest = Math.max(forest, smooth(10, 20, h) * (1 - smooth(200, 280, bil(FD, FN, FC, x, z)))); /* 위성 분류가 성겨 비어 보이는 길가 비탈은 사진대로 숲이다 */ if (forest < .4 && bil(SH.R, SH.n, 8, x, z) / 255 < .05) forest = Math.max(forest, smooth(.30, .42, snoise(x * .017 + 31, z * .017 + 7)) * .7); /* 들판 사이의 작은 숲 */ }
   } else { h = 0; forest = 1; mask.town = 0; }
   if (k > 0) { let f = dem(x, z); const water = f < 2.5 ? 1 : 0; if (water) f = z > DAM ? lakes.low - 2 : -2; else if (f > 40) f += (ridged(x * .0023 + 1.7, z * .0023 + 8, 3) - .42) * 40; h = lerp(h, f, k); forest = lerp(forest, water ? 0 : smooth(8, 26, f), k); }
   if (r && !r.end && r.lat < 0 && sd > 0) h = lerp(h, Math.min(h, r.y + .7 + snoise(x * .04, z * .04) * .5), 1 - smooth(58, 72, -r.lat)); // 길과 호수 사이는 낮은 둔치다. 표고 자료가 산비탈에 끌려 올라간 것을 누른다
