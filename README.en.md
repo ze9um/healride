@@ -62,8 +62,19 @@ npm run verify   # headless Chromium checks (needs Playwright), results in verif
 | `F` or the top-right button | Full screen (shown only where the browser allows it) |
 | Hold the center | Hide / show the buttons |
 | Click the top of the screen | Frame rate and other performance info |
+| V | Stereo view for AR glasses |
 
 The language button is at the top left of the start screen. You can also add `?lang=en` or `?lang=ko` to the address.
+
+## Stereo view for AR glasses
+
+You can ride in stereo 3D with glasses that take a side-by-side picture (3840×1080), such as XREAL. Computers only.
+
+1. Connect the glasses and set the display to **extend**, not mirror. Move the browser window to the glasses.
+2. After you start, press `F` (full screen), then `V` (stereo view).
+3. Switch the glasses to 3D mode. See the manual of your glasses for how.
+
+Use `[` `]` to adjust depth, and `X` if near and far look reversed. If you feel dizzy, take the glasses off and rest.
 
 ## Course
 
@@ -98,7 +109,8 @@ Counted from the Claude Code session logs, subagents included (as of 2026-12-23)
 | 14 | v0.5.4  | 12 | 0.01M | 0.05M | 3.91M |
 | 15 | v0.5.5  | 5 | 0.01M | 0.02M | 1.79M |
 | 16 | v0.5.6  | 6 | 0.01M | 0.18M | 1.63M |
-|  | **Total** | **733** | **1.48M** | **7.65M** | **186.12M** |
+| 17 | v0.6.0  | 18 | 0.02M | 0.04M | 4.53M |
+|  | **Total** | **751** | **1.50M** | **7.69M** | **190.65M** |
 <!-- /tokens -->
 
 Cache reads count earlier conversation and code being read again. The same content is counted on every response, so this is not the amount of new work.
