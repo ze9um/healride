@@ -1,7 +1,7 @@
 // 길에서 만나는 것들. 앞쪽 길가에 하나씩 나타나 라이더와 벨 소리에 반응하고, 지나가면 사라진다
 import { Draw } from './draw.js';
 import { QUAD, BIRD } from './models.js';
-import { point, ground, mask, wrapS, branchOf, nearRiver, river, onBridge, underRail, halfAt, nearRoad, roadY } from '../world/route.js';
+import { ditchAt, point, ground, mask, wrapS, branchOf, nearRiver, river, onBridge, underRail, halfAt, nearRoad, roadY } from '../world/route.js';
 import { clamp, lerp } from '../core/noise.js';
 const R = Math.random, rr = (a, b) => a + (b - a) * R(), ang = (a) => Math.atan2(Math.sin(a), Math.cos(a)), yawTo = (dx, dz) => Math.atan2(-dx, -dz), turn = (a, b, k) => a + ang(b - a) * k, P = {}, NR = {};
 const ahead = (s, d) => { const b = branchOf(s); return b ? Math.min(b.end - 1, s + d) : wrapS(s + d); };
@@ -95,7 +95,7 @@ export class Life {
   blocked(x, z, r) { return this.props.foot.some((f) => Math.hypot(f[0] - x, f[1] - z) < f[2] + r); }
   trees(x, z, R, f) { const c = this.f.CS, o = []; for (const ch of this.f.chunks.values()) for (const t of ch.list) { const d = Math.hypot(t.x - x, t.z - z); if (d < R && (!f || f(t))) o.push([d, t]); } return o.sort((a, b) => a[0] - b[0]).map((q) => q[1]); }
   /** 길가의 빈자리. 앞길이 끝나거나 다리·굴다리·물·시설물이 있으면 null */
-  spot(d, lat, wet = false, tree = .9) { const s0 = this.r.s, b = branchOf(s0), s = wrapS(s0 + d); if (b && s0 + d > b.end - 20) return null; if (onBridge(s, 12) || underRail(s, 26)) return null; const p = point(s, lat, {}), y = ground(p.x, p.z); if (mask.road < Math.min(3.2, Math.abs(lat)) - .1 || mask.rail < 2) return null; const n = nearRoad(p.x, p.z, NR); if (n && Math.abs(Math.abs(n.lat) - Math.abs(lat)) > .8) return null; if (halfAt(s) < 3.55 && Math.abs(lat) < 8) return null; const v = nearRiver(p.x, p.z, NR); if (v && Math.abs(v.d) < 13 && !wet) return null; if (Math.abs(ground(p.x + 1, p.z) - y) + Math.abs(ground(p.x, p.z + 1) - y) > 1.1) return null; if (this.props.clear(p.x, p.z, .5) || (tree && this.trees(p.x, p.z, tree).length)) return null; return { x: p.x, y, z: p.z, yaw: p.yaw, s, lat }; }
+  spot(d, lat, wet = false, tree = .9) { const s0 = this.r.s, b = branchOf(s0), s = wrapS(s0 + d); if (b && s0 + d > b.end - 20) return null; if (onBridge(s, 12) || underRail(s, 26)) return null; if (Math.abs(lat) > 4.1 && Math.abs(lat) < 5.3 && ditchAt(s, lat)) lat = Math.sign(lat) * 5.45; /* 배수로 위에 떠 있지 않게 */ const p = point(s, lat, {}), y = ground(p.x, p.z); if (mask.road < Math.min(3.2, Math.abs(lat)) - .1 || mask.rail < 2) return null; const n = nearRoad(p.x, p.z, NR); if (n && Math.abs(Math.abs(n.lat) - Math.abs(lat)) > .8) return null; if (halfAt(s) < 3.55 && Math.abs(lat) < 8) return null; const v = nearRiver(p.x, p.z, NR); if (v && Math.abs(v.d) < 13 && !wet) return null; if (Math.abs(ground(p.x + 1, p.z) - y) + Math.abs(ground(p.x, p.z + 1) - y) > 1.1) return null; if (this.props.clear(p.x, p.z, .5) || (tree && this.trees(p.x, p.z, tree).length)) return null; return { x: p.x, y, z: p.z, yaw: p.yaw, s, lat }; }
   /** 한 종을 앞쪽에 놓는다. 자리가 없으면 false */
   spawn(k, far) {
     const side = R() < .5 ? -1 : 1, base = { k, t: 0, ph: 0, run: 0, sit: 0, up: 0, hy: 0, hp: 0, wag: 0, pitch: 0, wob: R() * 6, gone: 0, near: 1e9 }, add = (a, mv) => { a.mv = mv; this.actors.push(a); this.last[k] = this.dist; this.met[k] = (this.met[k] || 0) + 1; return true; }, tries = (n, f) => { for (let i = 0; i < n; i++) { const a = f(i % 2 ? -side : side); if (a) return a; } return null; };

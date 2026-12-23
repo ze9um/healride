@@ -263,7 +263,7 @@ export function height(x, z) {
     let ry = r.y; if (both) { const q1 = 1 / (d1 * d1 + .5) ** 2, q2 = 1 / (d2 * d2 + .5) ** 2; ry = (r1.y * q1 + r2.y * q2) / (q1 + q2); }
     const base = ry - .3, bridge = bridgeAt(r.s);
     const w = 7 + 9 * (1 - f.w0) , t = smooth(5.6, 5.6 + w, d); let nr = lerp(base, h, t);
-    if (d < 5) nr = r.y - .95; else if (d < 5.6) nr = Math.min(nr, base); if (both) { const o = r === r1 ? r2 : r1, e = Math.max(d1, d2); if (e < 5) nr = Math.min(nr, o.y - .95); else if (e < 5.6) nr = Math.min(nr, o.y - .3); }
+    if (d < 5.05) nr = r.y - .95; else if (d < 5.6) nr = Math.min(nr, base); if (both) { const o = r === r1 ? r2 : r1, e = Math.max(d1, d2); if (e < 5) nr = Math.min(nr, o.y - .95); else if (e < 5.6) nr = Math.min(nr, o.y - .3); }
     if (bridge > 0) h = Math.min(lerp(nr, Math.min(h, r.y - 1.6), bridge), nr); else h = nr;
     if (d < 7) { forest = 0; paddy = 0; }
     mask.s = r.s;
@@ -281,6 +281,11 @@ export const bridges = [];
 }
 export function bridgeAt(s) { for (const [a, b] of bridges) if (s > a - 4 && s < b + 4) return smooth(a - 4, a + 3, s) * (1 - smooth(b - 3, b + 4, s)); return 0; }
 export const onBridge = (s, m = 0) => bridges.some(([a, b]) => s > a - m && s < b + m);
+/* ---------- 배수로 ---------- */
+// 길섶의 콘크리트 U형 측구. 길마다 도로 띠의 줄 단위로 0 없음, 1 열림, 2 덮개(집·논으로 들어가는 자리)를 적어 둔다. 값은 road.js가 채운다
+export const ditches = new Map(), DITCH = { a: 4.36, b: 4.98, wall: .1, deep: .42 };
+export function ditchAt(s, lat) { const w = wrapS(s), b = branchOf(w), D = ditches.get(b ? b.base : 0); if (!D) return 0; return D[lat < 0 ? 0 : 1][Math.round((w - (b ? b.base : 0)) / D.step)] || 0; }
+export const STOPS = [[.79, '솔재마을'], [.93, '느티나무골'], [.36, '들말']], stopAt = (u) => { let s = u * LENGTH; for (let t = 0; t < 40 && (Math.abs(CURV[Math.round(s / STEP) % N]) > .006 || onBridge(s, 20)); t++) s += 6; return s; };
 /* 도로 띠의 노견 높이 (지형보다 위에 있을 때 식생이 앉을 면) */
 export function stripDrop(d) { return d < 3.62 ? -.018 * d : d < 4.3 ? lerp(-.065, -.12, (d - 3.62) / .68) : d < 5.6 ? lerp(-.12, -.29, (d - 4.3) / 1.3) : lerp(-.29, -1.1, (d - 5.6) / 1.6); }
 export function ground(x, z) { let h = height(x, z); if (NR.a < 7.2) h = Math.max(h, R_.y + stripDrop(NR.a)); if (NR.b < 7.2) h = Math.max(h, B_.y + stripDrop(NR.b)); if (mask.rail < 0 && mask.road > 5.3 && !Q_.end) { const a = Math.abs(Q_.lat); h = Math.max(h, Q_.y - .55 - Math.max(0, a - RAIL_TOP) / 1.5); } return h; }

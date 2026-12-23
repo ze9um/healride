@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { addLevel, useLods } from '../render/lod.js';
 import { curvature, LENGTH, N, STEP, CURV, frame, point, height, ground, mask, paddyAt, nearRiver, onBridge, bridges, sectionWeights, river, RIVER_W, roadY } from './route.js';
-import { branches, nearBranch, nearMain, nearRail, halfAt, railX } from './route.js';
+import { STOPS, stopAt, ditchAt, branches, nearBranch, nearMain, nearRail, halfAt, railX } from './route.js';
 import { railProps } from './rail.js';
 import { hook, U } from '../render/atmosphere.js';
 import { buildRails, railRuns } from './road.js';
@@ -113,8 +113,8 @@ export class Props {
     for (let s = LENGTH * .27; s < LENGTH * .99 && n < 16; s += 8) { sectionWeights(s, w); if (w[1] + w[3] < .8) continue; for (const side of [-1, 1]) { const p = point(s, side * (44 + r() * 50)), pd = paddyAt(p.x, p.z, {}); if (!pd || this.clear(p.x, p.z, 30)) continue; const c = V(p.x, pd.h, p.z), yaw = -.42 + Math.PI / 2; let good = true; for (const q of [-16, 0, 16]) { const e = paddyAt(p.x + Math.sin(yaw) * q, p.z + Math.cos(yaw) * q, {}); if (!e || Math.abs(e.h - pd.h) > .05) good = false; } if (!good || pd.edge < 5) continue; const L = new Local(this.bag, c.x, c.y - .1, c.z, yaw), hw = 3.1; this.foot.push([c.x, c.z, 17]); for (const o of [0]) { L.put(g, '#eef1ee', o, .35, 0, 0, 0, 0, hw, 2.6, 34); for (const e of [-1, 1]) { L.put(cap, '#e2e6e2', o, .35, e * 17, 0, e > 0 ? 0 : Math.PI, 0, hw, 2.6, 1); L.box('#8c9695', o, 1.1, e * 17.04, 1.3, 2, .06); } for (let i = 0; i <= 17; i++) L.put(ARC, '#8f9a9a', o, .35, -17 + i * 2, 0, 0, 0, hw * 1.005, 2.62, 1); L.box('#3e4a42', o - hw, .35, 0, .1, .7, 34); L.box('#3e4a42', o + hw, .35, 0, .1, .7, 34); } n++; break; } }
   }
   busStops() {
-    this.stops = []; for (const [u, name] of [[.79, '솔재마을'], [.93, '느티나무골'], [.36, '들말']]) {
-      let s = u * LENGTH; for (let t = 0; t < 40 && (Math.abs(CURV[Math.round(s / STEP) % N]) > .006 || onBridge(s, 20)); t++) s += 6; const L = this.at(s, 7.3), y = roadY(s) - .06 - L.y, b = y; this.stops.push(s); this.foot.push([L.x, L.z, 4.4]);
+    this.stops = []; for (const [u, name] of STOPS) {
+      const s = stopAt(u), L = this.at(s, 7.3), y = roadY(s) - .06 - L.y, b = y; this.stops.push(s); this.foot.push([L.x, L.z, 4.4]);
       L.box('#9a978d', -.1, b - .55, 0, 3.4, 1.1, 5.6); // 콘크리트 승강장
       for (const z of [-1.9, 1.9]) for (const x of [-.55, 1.15]) L.box('#4b5358', x, b + 1.2, z, .09, 2.4, .09); L.box('#394a44', .3, b + 2.48, 0, 2.5, .1, 4.5, 0, 0, -.05); L.box('#59655f', .3, b + 2.4, 0, 2.4, .06, 4.3, 0, 0, -.05);
       for (const z of [-1.28, 0, 1.28]) L.box([.10, .13, .13], 1.15, b + 1.28, z, .03, 1.75, 1.2, 0, 0, 0, this.gbag); L.box([.10, .13, .13], .3, b + 1.28, -1.9, 1.5, 1.75, .03, 0, 0, 0, this.gbag); L.box('#5c666a', 1.15, b + .36, 0, .07, .08, 3.8); L.box('#5c666a', 1.15, b + 2.2, 0, .07, .08, 3.8);
@@ -164,7 +164,7 @@ export class Props {
     const seen = []; for (let i = 0; i < N; i += 4) { const c = CURV[i], s = i * STEP; if (Math.abs(c) < .0105 || onBridge(s, 12)) continue; const dir = Math.sign(c), last = seen[seen.length - 1]; if (!last || s - last[1] > 40 || last[2] !== dir) { seen.push([s, s, dir]); } else last[1] = s; }
     for (const [a, b, dir] of seen) { if (b - a < 14) continue; one(a - 58, 5.4, 1, cs[dir > 0 ? 0 : 1], .95, .85, 2.3, .5); const side = -dir; for (let s = a - 4; s < b + 8; s += 13) one(s, side * (railAt(s, side) ? 5.3 : 5.0), 1, ch[dir > 0 ? 0 : 1], .42, .5, 1.25, 0); }
     // 시선유도봉
-    const pst = [], ref = [], q = new THREE.Quaternion(), all = []; for (let s = 20; s < LENGTH; s += 38) all.push(s); for (const b of branches) for (let s = b.base + 30; s < b.end - 20; s += 38) all.push(s); for (const s of all) for (const side of [-1, 1]) { this.side = s > LENGTH; if (railAt(s, side) || onBridge(s, 8) || halfAt(s) < 3.55) continue; const p = point(s, side * 4.55); if (this.clear(p.x, p.z, .5)) continue; const y = roadY(s) - .15; q.setFromAxisAngle(UP, p.yaw); pst.push(new THREE.Matrix4().compose(V(p.x, y + .38, p.z), q, V(1, 1, 1))); ref.push(new THREE.Matrix4().compose(V(p.x, y + .76, p.z), q, V(1, 1, 1))); }
+    const pst = [], ref = [], q = new THREE.Quaternion(), all = []; for (let s = 20; s < LENGTH; s += 38) all.push(s); for (const b of branches) for (let s = b.base + 30; s < b.end - 20; s += 38) all.push(s); for (const s of all) for (const side of [-1, 1]) { this.side = s > LENGTH; if (railAt(s, side) || onBridge(s, 8) || halfAt(s) < 3.55) continue; const p = point(s, side * (ditchAt(s, side) ? 5.2 : 4.55)); if (this.clear(p.x, p.z, .5)) continue; const y = roadY(s) - .15; q.setFromAxisAngle(UP, p.yaw); pst.push(new THREE.Matrix4().compose(V(p.x, y + .38, p.z), q, V(1, 1, 1))); ref.push(new THREE.Matrix4().compose(V(p.x, y + .76, p.z), q, V(1, 1, 1))); }
     this.inst(new THREE.CylinderGeometry(.036, .036, .9, 8), hook(new THREE.MeshLambertMaterial({ color: 0xc9ccc9 }), null, 'dl'), pst, 40); const cg = new THREE.CylinderGeometry(.055, .055, .03, 14); cg.rotateX(Math.PI / 2); this.inst(cg, this.lamp('#f3a02c'), ref, 40);
     this.fork(one, cs, ch, sp3);
     // 도로반사경

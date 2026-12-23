@@ -42,7 +42,7 @@ function twigs(g, W, r, col, wide, fork, depth = 3) {
   for (let i = 0; i < 6; i++) go(W / 2, W / 2, i * 1.047 + r() * .5, W * .47, wide, depth); return pts; // 잎 그림과 같이 가운데서 사방으로 뻗는다
 }
 export const makeSeasonLeaves = () => ({
-  twig: leafCanvas((g, W, r) => twigs(g, W, r, (k) => `rgb(${150 + k * 40 | 0},${132 + k * 36 | 0},${116 + k * 34 | 0})`, 5, .5, 2), [160, 142, 126]),
+  twig: leafCanvas((g, W, r) => twigs(g, W, r, (k) => `rgb(${150 + k * 40 | 0},${132 + k * 36 | 0},${116 + k * 34 | 0})`, 3.4, .4, 2), [160, 142, 126]),
   blossom: leafCanvas((g, W, r) => {
     const pts = twigs(g, W, r, (k) => `rgb(${96 + k * 20 | 0},${74 + k * 16 | 0},${66 + k * 14 | 0})`, 5, .5);
     for (let i = 0; i < 640; i++) { const p = pts[(r() * pts.length) | 0], x = p[0] + (r() - .5) * 44, y = p[1] + (r() - .5) * 44, R = 7.5 + r() * 5, a0 = r() * 6.28, sq = .6 + r() * .4, w = 226 + r() * 29 | 0; g.save(); g.translate(x, y); g.rotate(a0); g.scale(1, sq);

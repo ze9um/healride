@@ -46,7 +46,7 @@ export class Post {
           if (far > .02) { float rd = res.y*.0021*far; vec4 a = vec4(c,1.); for (int i=0;i<${FB};i++) { float an = float(i)*${(6.2832 / FB).toFixed(4)}+.4; vec2 u = vUv + vec2(cos(an),sin(an))*o*rd*(i%2==0?1.:.55); float w = step(.9988, texture2D(dp,u).r); a += vec4(min(texture2D(t,u).rgb,vec3(12.))*w, w); } c = a.rgb/a.a; } } // 먼 곳은 공기에 풀어지듯 살짝 흐리다. 앞 물체의 색은 섞지 않는다
         vec3 b = texture2D(bl, vUv).rgb; c += b*.16; c += texture2D(ry, vUv).rgb*sunCol;
         c *= ex*1.32; vec2 q = (vUv-.5); c *= 1. - dot(q,q)*.36;
-        c = aces(c); float l = dot(c, vec3(.2126,.7152,.0722)); c = mix(vec3(l), c, 1.04);
+        c = aces(c); float l = dot(c, vec3(.2126,.7152,.0722)); { /* 필름처럼 진한 색부터 눌러 준다. 하늘과 노면은 그대로 두고 풀·잎·단풍의 형광기를 뺀다 */ float hi = max(c.r,max(c.g,c.b)), lo = min(c.r,min(c.g,c.b)), sa = (hi-lo)/max(hi,1e-3), gr = clamp((c.g-max(c.r*.96,c.b))/max(c.g,1e-3),0.,1.); c.rb += c.g*gr*vec2(.12,.05); c = mix(vec3(l), c, 1. - .27*smoothstep(.30,.85,sa)); }
         c = mix(c, c*c*(3.-2.*c), .14); c = c*.985 + .008; c *= vec3(1.+warm, 1., 1.-warm);
         c = mix(c*12.92, 1.055*pow(max(c,0.),vec3(1./2.4))-.055, step(.0031308,c));
         float n = fract(sin(dot(gl_FragCoord.xy , vec2(12.9898,78.233)))*43758.5453); c += (n-.5)*.006;

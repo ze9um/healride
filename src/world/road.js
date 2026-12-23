@@ -1,6 +1,6 @@
 // 도로 띠, 다리, 가드레일, 하천 수면
 import * as THREE from 'three';
-import { halfAt, canon, underRail, branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
+import { ditches, DITCH, STOPS, stopAt, halfAt, canon, underRail, branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
 import { hook, U, SKY_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { S } from './season.js';
@@ -38,18 +38,19 @@ export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 
         float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
         as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, whi*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
         // 길가 흙·풀 침범
-        float ae = min(al, mix(9., oj, mth)); float ed = 0., vg = 0.; vec3 col = as;
+        float cw = min(vR.w, 1.), dz = max(vR.w-1., 0.); float ae = min(al, mix(9., oj, mth)); float ed = 0., vg = 0.; vec3 col = as;
         if(ae > 2.75){ // 길섶 재질은 길섶에서만 읽는다. 화면을 가장 넓게 덮는 아스팔트가 가벼워진다
-        ed = ae + (nz.r-.5)*.55 + (texture2D(tN,p*.13).g-.5)*.3; vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.35,1.2,1.); as = mix(as, soil*.62, smoothstep(3.25,3.6,ed)*.55*(1.-vR.w)); vg = smoothstep(3.56,3.66, ae + (nz.g-.5)*.22); col = as;
+        ed = ae + (nz.r-.5)*.55 + (texture2D(tN,p*.13).g-.5)*.3; vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.35,1.2,1.); as = mix(as, soil*.62, smoothstep(3.25,3.6,ed)*.55*(1.-cw)); vg = smoothstep(3.56,3.66, ae + (nz.g-.5)*.22); col = as;
         if(vg > 0.){ vec3 gv = mix(texture2D(tV, p*1.7).rgb, vec3(.17,.155,.13), .55);
         vec3 g1 = texture2D(tG, p*.37).rgb, g2 = texture2D(tD, p*.29+.3).rgb; vec3 gr = mix(g1*vec3(1.35,1.12,.9), g2*vec3(1.75,1.55,1.05), smoothstep(.36,.62, nz.r*.6+nt.g*.4)); vec3 g3 = texture2D(tG, p*.043).rgb; gr = mix(gr, gr*(.55+g3*2.4), .45); gr *= .78+.5*nt.r; gr = mix(gr, dot(gr, vec3(.42))*uTg.rgb, uTg.w);
         vec3 verge = mix(mix(soil*vec3(1.1,1.12,1.1), gv, .6), gr, smoothstep(3.95,4.75,ed));
-        vec3 conc = vec3(.36,.35,.325)*(.75+.5*nz.r)*(.85+.3*mk2.b); // 다리 상판 연석
-        verge = mix(verge, conc, vR.w); col = mix(as, verge, vg); } }
+        vec3 conc = vec3(.36,.35,.325)*(.75+.5*nz.r)*(.85+.3*mk2.b); // 다리 상판 연석, 배수로
+        if(al > 4.3 && al < 5.05){ float mo = abs(mod(s, 2.)-1.); conc *= mix(.62, 1., smoothstep(.0,.022, mo)*.8+.2); conc = mix(conc, conc*vec3(.74,.78,.66), smoothstep(.45,.7, nz.g)*.8); conc *= 1.-.55*dz; conc = mix(conc, soil*.34, smoothstep(.35,.75, dz + (nz.r-.5)*.9)*.85); } // 이음매, 이끼, 바닥에 쌓인 흙
+        verge = mix(verge, conc, cw); col = mix(as, verge, vg); } }
         gN = vec3(0.,0.,1.); if(dist < 45.){ gN = texture2D(tAn, uv*.5).rgb*2.-1.; gN.xy *= .75*(1.-vg)*smoothstep(45.,8.,dist); } gRo = mix(gRo, 1., vg);
         // 젖은 노면: 바퀴 자국과 낮은 곳에 물이 고인다
         gPud = 0.; if(uWet > .01){ float low = texture2D(tN, uv*vec2(.11,.05)+.13).r*.6 + texture2D(tN, uv*vec2(.31,.17)).g*.4; float pd = smoothstep(.50,.64, low + .10*wt)*(1.-vg); gPud = uWet*mix(.38, 1., pd)*(1.-vg); col *= mix(1., mix(.62,.50,pd), uWet*(1.-vg*.45)); gN.xy *= 1.-.85*pd*uWet; float rk = uRain*(1.-smoothstep(9.,20.,dist)); if(rk > .01) gN.xy += ripple(p)*rk*.16*(.35+pd); }
-        if(uSnow > .01){ float n = nz.r*.5 + texture2D(tN,p*.13).g*.35 + nz.b*.15, bank = smoothstep(3.15, 4.1, ae + (n-.5)*1.5)*mix(1., .8, vR.w), dust = uFall*(1.-.88*clamp(wt,0.,1.))*smoothstep(.34,.62, n + .10*exp(-pow(l/.5,2.)) + .1*smoothstep(2.4,3.2,al)); float sn = max(uSnow*bank*(.72+.5*n), dust*.62); col = mix(col, vec3(.74,.78,.84)*(.93+.1*n), clamp(sn,0.,.96)); gRo = mix(gRo, .95, sn); } // 길섶에 쌓인 눈과 노면의 얇은 눈
+        if(uSnow > .01){ float n = nz.r*.5 + texture2D(tN,p*.13).g*.35 + nz.b*.15, bank = smoothstep(3.15, 4.1, ae + (n-.5)*1.5)*mix(1., .8, cw), dust = uFall*(1.-.88*clamp(wt,0.,1.))*smoothstep(.34,.62, n + .10*exp(-pow(l/.5,2.)) + .1*smoothstep(2.4,3.2,al)); float sn = max(uSnow*bank*(.72+.5*n), dust*.62); col = mix(col, vec3(.74,.78,.84)*(.93+.1*n), clamp(sn,0.,.96)); gRo = mix(gRo, .95, sn); } // 길섶에 쌓인 눈과 노면의 얇은 눈
         diffuseColor.rgb = col; gVg = vg; }`)
       .replace('#include <opaque_fragment>', `outgoingLight -= totalSpecular*gVg*(1.-gPud); /* 풀밭은 번들거리지 않는다. 옆 땅과 밝기가 이어진다 */ if(gPud > .01){ vec3 Vw = normalize(vAtm*mat3(viewMatrix)), Nw = normalize(mix(vec3(0.,1.,0.), normal*mat3(viewMatrix), .55)); float cv = max(dot(-Vw,Nw),0.); vec3 Rw = reflect(Vw,Nw); Rw.y = abs(Rw.y)+.02; vec3 sk = skyBase(normalize(Rw)); sk = mix(sk*.42, sk, smoothstep(.10,.40,Rw.y)); outgoingLight = mix(outgoingLight, sk, gPud*(.03+.72*pow(1.-cv,4.2))); }
       #include <opaque_fragment>`)
@@ -57,17 +58,34 @@ export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 
       .replace('#include <normal_fragment_maps>', '{ vec3 t = normalize(vT), b = normalize(cross(t, normal)); normal = normalize(normal*max(gN.z,.3) + b*gN.x + t*gN.y); }');
   }, fork ? 'roadFork' : 'road');
 }
+/* 배수로 단면 [길 중심에서의 거리, 깊이 비율, 법선(바깥, 위), 콘크리트 정도(1을 넘는 만큼 어둡다)] */
+const GUT = (() => { const { a, b, wall: w } = DITCH, i = a + w, o = b - w; return [[a, 0, 0, 1, 0], [a, 0, 0, 1, 1], [i, 0, 0, 1, 1], [i, 0, 1, .15, 1.1], [i + .02, 1, 1, .15, 1.75], [i + .02, 1, 0, 1, 1.75], [o - .02, 1, 0, 1, 1.75], [o - .02, 1, -1, .15, 1.75], [o, 0, -1, .15, 1.1], [o, 0, 0, 1, 1], [b, 0, 0, 1, 1], [b, 0, 0, 1, 0]]; })();
+/** 배수로 자리: 가드레일·다리·굴다리·갈림목을 피하고, 산 쪽이나 논과 집 앞을 따라 길게 놓는다. 논·집으로 들어가는 자리는 덮는다 */
+function planDitches() {
+  const f = {}, o = {}, runs = railRuns(), stops = STOPS.map(([u]) => stopAt(u)), w = [0, 0, 0, 0];
+  for (const P of [{ n: N, step: STEP, base: 0 }, ...branches.map((b) => ({ n: b.n - 1, step: b.step, base: b.base, b }))]) {
+    const D = [new Uint8Array(P.n + 1), new Uint8Array(P.n + 1)]; D.step = P.step; ditches.set(P.base, D);
+    for (const k of [0, 1]) { const side = k ? 1 : -1, A = D[k], r = rng(97 + k + Math.round(P.base)); let left = 0, on = true, drive = 30;
+      for (let i = 0; i <= P.n; i++) { const s = P.base + Math.min(i * P.step, P.b ? P.b.len - 1 : 1e9); if ((left -= P.step) < 0) { on = r() < .72; left = on ? 90 + r() * 220 : 30 + r() * 90; } if (!on || i < 3 || i > P.n - 3) continue;
+        if (onBridge(s, 14) || underRail(s, 16) || halfAt(s) < 3.59 || runs.some(([d, a, b]) => d === side && s > a - 5 && s < b + 5)) continue; frame(s, f); const q = (P.b ? nearMain : nearBranch)(f.x, f.z, o); if (q && Math.abs(q.lat) < 17) continue;
+        if (!P.b) { sectionWeights(s, w); if (w[0] > .6 && height(f.x + f.rx * side * 12, f.z + f.rz * side * 12) < f.y + .4) continue; } /* 숲길에서는 물이 내려오는 산 쪽에만 */
+        if ((drive -= P.step) < -5) drive = 34 + r() * 60; A[i] = drive < 0 || (side > 0 && !P.b && stops.some((q) => Math.abs(q - s) < 5)) ? 2 : 1; }
+      for (let i = 0; i <= P.n;) { if (!A[i]) { i++; continue; } let j = i; while (j <= P.n && A[j]) j++; if ((j - i) * P.step < 24) A.fill(0, i, j); else A[i] = A[j - 1] = 2; i = j; } }
+  }
+}
 export function buildRoad(scene) {
-  const mats = [roadMaterial(false), roadMaterial(true)], W = LAT.length, CH = 60, f = {}, o = {}, group = new THREE.Group();
-  for (const P of [{ n: N, step: STEP, base: 0 }, ...branches.map((b) => ({ n: b.n - 1, step: b.step, base: b.base, b }))]) for (let c = 0; c < P.n; c += CH) {
-    const pos = [], nor = [], ar = [], at = [], aj = [], ix = [], rows = Math.min(CH, P.n - c) + 1;
+  planDitches(); const mats = [roadMaterial(false), roadMaterial(true)], CH = 60, f = {}, o = {}, group = new THREE.Group();
+  for (const P of [{ n: N, step: STEP, base: 0 }, ...branches.map((b) => ({ n: b.n - 1, step: b.step, base: b.base, b }))]) for (let c = 0, len = 0; c < P.n; c += len) {
+    const D = ditches.get(P.base), has = (k, i) => D[k][i] > 0 && D[k][i + 1] > 0, gl = has(0, c), gr = has(1, c); /* 덮개와 열린 곳의 경계는 두 줄을 바짝 붙여 수직으로 끊는다 */ const cut = (i) => { for (const A of D) if (A[i] === 2) { if (A[i - 1] === 1) return i - .97; if (A[i + 1] === 1) return i + .97; } return i; }; len = 1; while (len < CH && c + len < P.n && has(0, c + len) === gl && has(1, c + len) === gr) len++;
+    const COL = [...(gl ? [[-7.2], [-5.6], ...GUT.map((g) => [-g[0], g, 0]).reverse()] : [[-7.2], [-5.6]]), ...LAT.slice(2, -2).map((l) => [l]), ...(gr ? GUT.map((g) => [g[0], g, 1]) : []), [5.6], [7.2]], W = COL.length;
+    const pos = [], nor = [], ar = [], at = [], aj = [], ix = [], rows = len + 1;
     for (let r = 0; r < rows; r++) {
-      const s0 = (c + r) * P.step, s = P.b ? Math.min(P.base + s0, P.b.end - 1e-3) : s0; frame(s, f); const br = bridgeAt(s), hw = halfAt(s), nar = 3.6 - hw, bike = nar > .01 ? 1 - (hw - 2.1) / 1.5 : 0, ct = bike > .5 ? 3 : centerType(s), un = underRail(s, .5);
+      const s0 = cut(c + r) * P.step, s = P.b ? Math.min(P.base + s0, P.b.end - 1e-3) : s0; frame(s, f); const br = bridgeAt(s), hw = halfAt(s), nar = 3.6 - hw, bike = nar > .01 ? 1 - (hw - 2.1) / 1.5 : 0, ct = bike > .5 ? 3 : centerType(s), un = underRail(s, .5);
       for (let k = 0; k < W; k++) {
-        let l = LAT[k], a = Math.abs(l), y = stripDrop(a); if (nar > .01) l = Math.sign(l) * (a <= 3.6 ? a * hw / 3.6 : a - nar);
+        const [L0, G, gs] = COL[k]; let l = L0, a = Math.abs(l), y = stripDrop(a); if (G && D[gs][c + r] === 1) y -= G[1] * DITCH.deep; if (nar > .01) l = Math.sign(l) * (a <= 3.6 ? a * hw / 3.6 : a - nar);
         if (br > .02 && a > 4.31) { l = Math.sign(l) * (4.3 + (a - 4.3) * (1 - Math.min(1, br * 4))); y = y * (1 - br) - br * .9; }
         const x = f.x + f.rx * l, z = f.z + f.rz * l, q = (P.b ? nearMain : nearBranch)(x, z, o), near = q && Math.abs(q.lat) < 14, h = P.b && near && a <= 4.3 ? surface(x, z) : f.y + y;
-        pos.push(x, h, z); aj.push(P.b ? 1000 + (near ? Math.abs(q.lat) : 99) : near ? q.lat : 99); const sl = a > 4.2 ? .1 * Math.sign(l) : a > .5 ? .018 * Math.sign(l) : 0; const n = new THREE.Vector3(f.rx * sl - f.tx * f.grade, 1, f.rz * sl - f.tz * f.grade).normalize(); nor.push(n.x, n.y, n.z); ar.push(LAT[k], s0, ct, br > .3 || un ? 1 : 0); at.push(f.tx, f.grade, f.tz);
+        pos.push(x, h, z); aj.push(P.b ? 1000 + (near ? Math.abs(q.lat) : 99) : near ? q.lat : 99); const sl = a > 4.2 ? .1 * Math.sign(l) : a > .5 ? .018 * Math.sign(l) : 0; const n = G && G[2] ? new THREE.Vector3(f.rx * G[2] * Math.sign(l), G[3], f.rz * G[2] * Math.sign(l)).normalize() : new THREE.Vector3(f.rx * sl - f.tx * f.grade, 1, f.rz * sl - f.tz * f.grade).normalize(); nor.push(n.x, n.y, n.z); ar.push(L0, s0, ct, G ? (D[gs][c + r] === 1 ? G[4] : Math.min(1, G[4])) : br > .3 || un ? 1 : 0); at.push(f.tx, f.grade, f.tz);
       }
       if (r) for (let k = 0; k < W - 1; k++) { const a = (r - 1) * W + k, b = a + W; ix.push(a, a + 1, b, a + 1, b + 1, b); }
     }
@@ -78,15 +96,16 @@ export function buildRoad(scene) {
 }
 
 /* 가드레일 구간: 강변 오른쪽 전부, 낙차가 있는 곳 */
+let RUNS = null;
 export function railRuns() {
-  const runs = [], f = {}, q = {};
+  if (RUNS) return RUNS; const runs = [], f = {}, q = {};
   for (const P of [{ base: 0, len: LENGTH }, ...branches]) for (const side of [-1, 1]) {
     let cur = null; const flags = [], D = STEP * 2, cnt = Math.floor(P.len / D), S = (i) => P.base + i * D, other = P.base ? nearMain : nearBranch, cut = (i) => { frame(S(i), f); const o = other(f.x + f.rx * side * 4.8, f.z + f.rz * side * 4.8, q); return !!o && Math.abs(o.lat) < 8; };
     for (let i = 0; i < cnt; i++) { frame(S(i), f); let need = false; if (!onBridge(S(i), 2) && halfAt(S(i)) > 3.55 && !underRail(S(i), 9)) { const h = height(f.x + f.rx * side * 12, f.z + f.rz * side * 12), v = nearRiver(f.x + f.rx * side * 20, f.z + f.rz * side * 20, {}); need = f.y - h > 1.7 || (v && Math.abs(v.d) < 34 && side > 0); } flags.push(need); }
     const n = flags.length, sm = flags.map((_, i) => { if (onBridge(S(i), 2) || cut(i) || underRail(S(i), 9) || halfAt(S(i)) < 3.55) return false; for (let k = -6; k <= 6; k++) if (flags[P.base ? Math.max(0, Math.min(n - 1, i + k)) : (i + k + n) % n]) return true; return false; });
     for (let i = 0; i < n; i++) { if (sm[i] && !cur) cur = [side, S(i)]; if ((!sm[i] || i === n - 1) && cur) { cur.push(S(i)); if (cur[2] - cur[1] > 28) runs.push(cur); cur = null; } }
   }
-  return runs;
+  return RUNS = runs;
 }
 const RAIL = 4.72;
 export function buildRails(scene, runs, metal) {

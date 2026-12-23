@@ -10,7 +10,7 @@ import { buildRail, Train } from './world/rail.js';
 import { Weather } from './render/weather.js';
 import { FarShade, BikeShade } from './render/shade.js';
 import { Post } from './render/post.js';
-import { LENGTH, SECTIONS, sectionWeights, sectionIndex, nearRiver, loadDem, ground, height, mask, grade } from './world/route.js';
+import { LENGTH, N, SECTIONS, sectionWeights, sectionIndex, nearRiver, loadDem, ground, height, mask, grade } from './world/route.js';
 import { Terrain } from './world/terrain.js';
 import { buildRoad, buildWater } from './world/road.js';
 import { Props } from './world/props.js';
@@ -47,7 +47,7 @@ async function boot() {
   const inner = () => post.inner(Math.max(2, Math.round(OW * scale)), Math.max(2, Math.round(OH * scale)));
   const resize = () => { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; D = devicePixelRatio; const r = fixed || G.fix ? ratio : Math.min(devicePixelRatio, LIM.dpr, Math.sqrt(LIM.px / (W * H)), LIM.side / Math.max(W, H)); ratio = r; OW = Math.max(2, Math.round(W * r)); OH = Math.max(2, Math.round(H * r)); renderer.setPixelRatio(1); renderer.setSize(OW, OH, false); post.size(OW, OH, Math.max(2, Math.round(OW * scale)), Math.max(2, Math.round(OH * scale))); rig.cam.aspect = W / H; rig.cam.updateProjectionMatrix(); dirty = false; };
   const ask = () => { asked = performance.now(); dirty = true; }; addEventListener('resize', ask); /* 실제 변경은 다음 프레임을 그리기 직전에 한다 */
-  const G = { ride, rig, atm, forest, grass, props, scene, renderer, snd, post, bike, train, life, LENGTH, branches, frames: 0, cpu: 0, paused: false, maxDt: .25, ground, height, mask, THREE, terrain, farShade }; resize();
+  const G = { ride, rig, atm, forest, grass, props, scene, renderer, snd, post, bike, train, life, LENGTH, N, branches, frames: 0, cpu: 0, paused: false, maxDt: .25, ground, height, mask, THREE, terrain, farShade }; resize();
 
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
   /* 갈림길 안내: 입구 앞 220 m부터 남은 거리와 함께. 자동 운전 중이면 끄라고 알려 준다 */
