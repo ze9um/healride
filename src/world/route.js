@@ -128,12 +128,12 @@ export function nearMain(x, z, o) { // {s, lat, y} 또는 null (약 70 m 이내)
 /* ---------- 갈림길 ---------- */
 // 순환 코스의 오른쪽(안쪽)으로 완만하게 갈라져 나갔다가 같은 쪽에서 다시 합쳐진다.
 // 갈라지는 곳과 합쳐지는 곳은 중심선이 접하므로 좌표를 갈아타도 자전거가 튀지 않는다.
-const FORK_R = 240, FORK_X = 104; // 벌어지는 반지름, 순환 코스를 기준으로 그리는 길이
+export const FORK_R = 340; const FORK_X = 116; // 벌어지는 반지름, 순환 코스를 기준으로 그리는 길이
 function calm(u) { let best = 1e9, s = u * LENGTH; for (let d = -140; d <= 140; d += 10) { let k = 0; for (let e = -30; e < 120; e += 8) k = Math.max(k, Math.abs(curvature(u * LENGTH + d + e))); if (k < best - 1e-5) { best = k; s = u * LENGTH + d; } } return loop(s); }
 function addBranch({ name, eng, u0, u1, k, ys, keys }) {
   const s0 = calm(u0), s1 = loop(calm(u1) + 90), P = []; // s0에서 갈라져 s1에서 합쳐진다
   for (let x = 0; x <= FORK_X; x += 4) { const p = point(s0 + x, x * x / (2 * FORK_R)); P.push([p.x, p.z]); }
-  const a = s0 / LENGTH, b = s1 / LENGTH + (s1 < s0 ? 1 : 0), A = a + 340 / LENGTH, B = b - 340 / LENGTH, m = 9;
+  const a = s0 / LENGTH, b = s1 / LENGTH + (s1 < s0 ? 1 : 0), A = a + 370 / LENGTH, B = b - 370 / LENGTH, m = 9;
   for (let i = 0; i <= m; i++) { const t = i / m, q = raw((A + (B - A) * t) % 1), f = k(t); P.push([q[0] * f, q[1] * f]); }
   for (let x = FORK_X; x >= 0; x -= 4) { const p = point(s1 - x, x * x / (2 * FORK_R)); P.push([p.x, p.z]); }
   // 구심 캣멀롬 → 등간격 → 양 끝을 뺀 가운데만 평활
@@ -141,7 +141,7 @@ function addBranch({ name, eng, u0, u1, k, ys, keys }) {
   for (let i = 0; i < P.length - 1; i++) { const g = (j) => P[clamp(j, 0, P.length - 1)], tt = (j) => (j < 0 ? T[0] - (T[1] - T[0]) : j >= P.length ? T[P.length - 1] + T[P.length - 1] - T[P.length - 2] : T[j]), e = (j) => (j < 0 ? [2 * P[0][0] - P[1][0], 2 * P[0][1] - P[1][1]] : j >= P.length ? [2 * g(j)[0] - P[P.length - 2][0], 2 * g(j)[1] - P[P.length - 2][1]] : P[j]), c = [-1, 0, 1, 2].map((o) => e(i + o)), h = [-1, 0, 1, 2].map((o) => tt(i + o)), n = Math.max(4, Math.ceil(Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) / .5));
     for (let q = 0; q < n; q++) { const t = lerp(h[1], h[2], q / n), L = (p0, p1, t0, t1) => [0, 1].map((d) => p0[d] + (p1[d] - p0[d]) * (t - t0) / (t1 - t0)), a1 = L(c[0], c[1], h[0], h[1]), a2 = L(c[1], c[2], h[1], h[2]), a3 = L(c[2], c[3], h[2], h[3]), b1 = L(a1, a2, h[0], h[2]), b2 = L(a2, a3, h[1], h[3]); D.push(L(b1, b2, h[1], h[2])); } }
   D.push(P[P.length - 1]); const even = (Q) => { const C = [0]; for (let i = 1; i < Q.length; i++) C.push(C[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1])); const L = C[C.length - 1], n = Math.round(L / DS) + 1, o = []; let j = 0; for (let i = 0; i < n; i++) { const w = L * i / (n - 1); while (j < Q.length - 2 && C[j + 1] < w) j++; const t = (w - C[j]) / (C[j + 1] - C[j]); o.push([lerp(Q[j][0], Q[j + 1][0], t), lerp(Q[j][1], Q[j + 1][1], t)]); } return [o, L]; };
-  let [Q, L] = even(D); for (let pass = 0; pass < 130; pass++) Q = Q.map((p, i) => { const e = Math.min(i, Q.length - 1 - i) * DS, w = smooth(50, 112, e) * .5; return !w ? p : [0, 1].map((d) => p[d] + w * (.5 * (Q[Math.max(0, i - 3)][d] + Q[Math.min(Q.length - 1, i + 3)][d]) - p[d])); }); [Q, L] = even(Q);
+  let [Q, L] = even(D); for (let pass = 0; pass < 130; pass++) Q = Q.map((p, i) => { const e = Math.min(i, Q.length - 1 - i) * DS, w = smooth(68, 132, e) * .5; return !w ? p : [0, 1].map((d) => p[d] + w * (.5 * (Q[Math.max(0, i - 3)][d] + Q[Math.min(Q.length - 1, i + 3)][d]) - p[d])); }); [Q, L] = even(Q);
   const n = Q.length, off = branches.reduce((v, q) => q.off + q.n, N), base = BR_BASE * (branches.length + 1), step = L / (n - 1); if (off + n > ROOM) throw new Error('샛길이 너무 깁니다');
   const o = {}, yb = new Float64Array(n), w = new Float64Array(n); let Y = new Float64Array(n);
   for (let i = 0; i < n; i++) { const t = i / (n - 1); let j = 0; while (j < ys.length - 2 && ys[j + 1][0] < t) j++; const y0 = ys[j][1] ?? roadY(j ? s1 : s0), y1 = ys[j + 1][1] ?? roadY(s1); Y[i] = lerp(y0, y1, smooth(ys[j][0], ys[j + 1][0], t)) + .5 * Math.sin(t * 40); const e = i < n / 2 ? i * step : (n - 1 - i) * step, r = e < 220 ? nearMain(Q[i][0], Q[i][1], o) : null; w[i] = r ? 1 - smooth(9, 46, Math.abs(r.lat)) : 0; yb[i] = r ? r.y : 0; }
