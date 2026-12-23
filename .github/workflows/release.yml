@@ -1,0 +1,20 @@
+name: 릴리스
+# package.json의 버전이 올라간 커밋이 main에 들어오면 태그와 릴리스를 만든다. 내용은 CHANGELOG.md에서 가져온다
+on:
+  push: { branches: [main], paths: [package.json] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: release }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          V=$(node -p "require('./package.json').version")
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V 릴리스가 이미 있습니다"; exit 0; fi
+          awk -v v="$V" '/^## /{on=($2==v);next} on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "CHANGELOG.md에 $V 항목이 없습니다"; exit 1; }
+          printf '\n[바로 달리기 / Play](https://ze9um.github.io/healride/)\n' >> notes.md
+          gh release create "v$V" --target "$GITHUB_SHA" --title "v$V" --notes-file notes.md

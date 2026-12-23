@@ -4,15 +4,19 @@
 <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>healride</title>
 <meta name="claude:search" content="한국 지방 도로를 달리는 3D 자전거 게임. 숲길, 들녘, 강변, 마을을 잇는 10 km 순환 코스와 샛길을 직접 또는 자동 운전으로 달린다. 1인칭과 3인칭 시점, 아침·오후·노을, 봄·여름·가을·겨울, 맑음·흐림·바람·비·눈, 계절마다 다른 새소리와 풀벌레. A 3D bicycle riding game, relaxing cycling simulator on a Korean rural road.">
+<meta name="description" content="점수도 순위도 없이 한국 시골길을 달리는 브라우저 자전거 게임. A calm bicycle ride through the Korean countryside, right in your browser.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://ze9um.github.io/healride/"><meta property="og:title" content="힐라이드 Heal Ride"><meta property="og:description" content="점수도 순위도 없이 한국 시골길을 달리는 자전거 게임. A calm bicycle ride through the Korean countryside."><meta property="og:image" content="https://ze9um.github.io/healride/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./icon.svg" type="image/svg+xml" />
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="자전거 주행 화면"></canvas>
 <div id="fade"></div>
-<div id="load"><img src="./title.svg" alt="힐라이드"><p id="loadt" role="status">아스팔트가 마르길 기다리는 중</p><div class="bar"><i id="loadb"></i></div></div>
+<div id="load"><img data-title src="./title.svg" alt="힐라이드"><p id="loadt" role="status">아스팔트가 마르길 기다리는 중</p><div class="bar"><i id="loadb"></i></div></div>
+<script>/* 언어: 주소, 지난 선택, 브라우저 순서로 정한다 */(function () { var l = new URLSearchParams(location.search).get('lang'); try { l = l || localStorage.getItem('r731.lang'); } catch (e) {} if (!/^(ko|en)$/.test(l)) l = /^ko/i.test(navigator.language || '') ? 'ko' : 'en'; document.documentElement.lang = l; if (l === 'en') { document.getElementById('loadt').textContent = 'Waiting for the asphalt to dry'; document.querySelector('#load img').src = './title-en.svg'; } })();</script>
 <script>/* 마지막에 고른 계절의 풍경을 배경으로 깐다 */(function () { var k = new URLSearchParams(location.search).get('season'); try { k = k || localStorage.getItem('r731.sea'); } catch (e) {} if (!/^(spring|summer|winter)$/.test(k)) k = 'autumn'; document.getElementById('load').style.backgroundImage = 'linear-gradient(transparent 45%, rgba(16,22,20,.72)), url(load/' + k + '.webp)'; })();</script>
 <div id="start" hidden>
-  <h1><img src="./title.svg" alt="힐라이드"></h1>
+  <button id="b-lang" type="button"></button>
+  <h1><img data-title src="./title.svg" alt="힐라이드"></h1>
   <ul id="how">
     <li><span><i class="on">자동</i></span>자동 운전</li>
     <li><span><i>←</i><i>→</i></span>조향</li>

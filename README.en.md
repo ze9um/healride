@@ -1,0 +1,96 @@
+# Heal Ride (힐라이드)
+
+[한국어](README.md) | English
+
+A browser game about riding a bicycle along Korean country roads. Nothing to install, no sign-up: [open the link](https://ze9um.github.io/healride/) and ride. The game speaks English and Korean.
+
+There are no scores and no rankings. You pass through a forest, climb a winding road, come out among the fields, then follow the river to a village. One lap is 10 km, about 20 minutes on autopilot. Turn autopilot on if you only want the scenery, or pedal yourself if you feel like riding.
+
+It was made so that, on days when you can't get out on a bike, you can still feel a little of what riding through the countryside is like.
+
+### Ways to enjoy it
+
+- Take one lap as a break from work
+- Turn on autopilot, hide the buttons and leave it on a second screen
+- Put on earphones and listen to the birds, the stream and the rain
+- Change the season and time of day and ride the same road again
+- Take the fork you haven't tried yet
+
+Real roads are dangerous for bicycles in rain and snow. On those days, ride here instead.
+
+### Inspiration
+
+The idea came from the works shown in [this video](https://www.youtube.com/watch?v=ojaOmOIGShI) and the thought, "I'd like to ride a Korean country road like this." Three were especially helpful.
+
+- **Storm Passage**: light and air you can feel, and the pull of switching between first and third person
+- **Kudowa-Zdrój open world**: gentle terrain and the distances of a real road
+- **swingverse**: checking every change automatically in a browser
+
+No code or assets from these works were used.
+
+### Who made it, and with what
+
+Made by [ze9um](https://github.com/ze9um) (say "jigeum", Korean for "now") together with Claude Code, using Vite, Three.js (WebGL 2) and the Web Audio API.
+
+The distant mountains come from real elevation data for Gurye, South Jeolla Province. Birdsong and wind are synthesized in code, with no recordings. The code is under the [MIT License](LICENSE). Third-party assets keep their own licenses, listed in [licenses.txt](public/licenses.txt).
+
+## Run it
+
+```
+npm install
+npm run dev      # development server
+npm run build    # static files in dist/
+npm run verify   # headless Chromium checks (needs Playwright), results in verify_out/
+```
+
+## Controls
+
+| Key | Action |
+|---|---|
+| ↑ / W, ↓ / S | Pedal, brake |
+| ← / Q, → / D | Steer |
+| A | Autopilot |
+| C | First / third person |
+| T | Time of day: morning, day, sunset |
+| E | Season: spring, summer, autumn, winter |
+| R | Weather: clear, cloudy, wind, rain (snow in winter) |
+| G | Change rider |
+| M | Mute |
+| Space | Bike bell ("Bell" button on phones). Birds take off and villagers wave |
+| Drag | Look around |
+| Click the center | Pause / resume |
+| `F` or the top-right button | Full screen (shown only where the browser allows it) |
+| Hold the center | Hide / show the buttons |
+| Click the top of the screen | Frame rate and other performance info |
+
+The language button is at the top left of the start screen. You can also add `?lang=en` or `?lang=ko` to the address.
+
+## Course
+
+A 10 km figure-eight loop that crosses over itself in the middle. There are three side roads (Yetgogae-gil, an old mountain pass, 1.7 km; the Riverside Bike Path, 2.0 km; Garosu-gil, a tree-lined road, 1.8 km) and two return roads that change your direction. The eastern one sends you around the course backwards, and the western one turns you back.
+
+When you ride yourself, keep right at a fork to take it. Autopilot rides the main loop on the first lap and the three side roads on the next, then takes a return road. Press `→` or tap the notice at the top before a fork to take it, and press `←` to cancel.
+
+## Tokens used in development
+
+<!-- tokens -->
+Counted from the Claude Code session logs, subagents included (as of 2026-12-23). Updated automatically on every commit.
+
+| | Phase | AI responses | Output | New input | Cache reads |
+|---|---|---:|---:|---:|---:|
+| 1 | First version: road, scenery, sound, automated checks | 38 | 0.18M | 0.39M | 7.41M |
+| 2 | Handling, rider and bike, weather, distant mountains | 74 | 0.20M | 0.83M | 16.49M |
+| 3 | Phone image quality, level of detail, first-person body, optimization | 84 | 0.14M | 0.62M | 20.11M |
+| 4 | Four seasons, forks, railway, riverside bike path | 75 | 0.19M | 0.88M | 20.05M |
+| 5 | Animals and people, on-screen controls, more optimization | 46 | 0.12M | 0.43M | 12.56M |
+| 6 | Tuning on a real iPhone, trees, start screen | 73 | 0.15M | 0.86M | 19.92M |
+| 7 | 10 km course, roadside ditches, Mugunghwa train, winter forest | 88 | 0.17M | 1.14M | 20.75M |
+| 8 | Title logo | 52 | 0.06M | 0.29M | 14.60M |
+| 9 | Full review, introduction, deployment | 42 | 0.04M | 0.31M | 10.32M |
+| 10 | v0.5.0 First public release | 37 | 0.06M | 0.78M | 7.04M |
+|  | **Total** | **609** | **1.31M** | **6.53M** | **149.25M** |
+<!-- /tokens -->
+
+Cache reads count earlier conversation and code being read again. The same content is counted on every response, so this is not the amount of new work.
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version. The [development notes](DEVELOPMENT.md) are in Korean.
