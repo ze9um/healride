@@ -12,10 +12,10 @@
 <canvas id="view" tabindex="0" aria-label="자전거 주행 화면"></canvas>
 <div id="fade"></div>
 <div id="load"><img data-title src="./title.svg" alt="힐라이드"><p id="loadt" role="status">아스팔트가 마르길 기다리는 중</p><div class="bar"><i id="loadb"></i></div></div>
-<script>/* 언어: 주소, 지난 선택, 브라우저 순서로 정한다 */(function () { var l = new URLSearchParams(location.search).get('lang'); try { l = l || localStorage.getItem('r731.lang'); } catch (e) {} if (!/^(ko|en)$/.test(l)) l = /^ko/i.test(navigator.language || '') ? 'ko' : 'en'; document.documentElement.lang = l; if (l === 'en') { document.getElementById('loadt').textContent = 'Waiting for the asphalt to dry'; document.querySelector('#load img').src = './title-en.svg'; } })();</script>
+<script>/* 언어: 주소, 지난 선택, 브라우저 순서로 정한다. 앱 안에서 열면 한국어 폰도 영어로 알려 줄 때가 있어 시간대도 본다 */(function () { var l = new URLSearchParams(location.search).get('lang'); try { l = l || localStorage.getItem('r731.lang'); } catch (e) {} if (!/^(ko|en)$/.test(l)) l = (navigator.languages || [navigator.language]).some(function (x) { return /^ko/i.test(x); }) || Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Seoul' ? 'ko' : 'en'; document.documentElement.lang = l; if (l === 'en') { document.getElementById('loadt').textContent = 'Waiting for the asphalt to dry'; document.querySelector('#load img').src = './title-en.svg'; } })();</script>
 <script>/* 마지막에 고른 계절의 풍경을 배경으로 깐다 */(function () { var k = new URLSearchParams(location.search).get('season'); try { k = k || localStorage.getItem('r731.sea'); } catch (e) {} if (!/^(spring|summer|winter)$/.test(k)) k = 'autumn'; document.getElementById('load').style.backgroundImage = 'linear-gradient(transparent 45%, rgba(16,22,20,.72)), url(load/' + k + '.webp)'; })();</script>
 <div id="start" hidden>
-  <button id="b-lang" type="button"></button>
+  <div id="lang" role="group" aria-label="언어 Language"><button type="button" lang="ko">한국어</button><button type="button" lang="en">English</button></div>
   <h1><img data-title src="./title.svg" alt="힐라이드"></h1>
   <ul id="how">
     <li><span><i class="on">자동</i></span>자동 운전</li>

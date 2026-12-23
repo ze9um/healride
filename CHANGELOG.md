@@ -5,11 +5,15 @@
 ## 0.5.2 (2026-12-23)
 
 - 휴대폰에서 성능 정보 창이 갈림길 안내를 가리지 않게 했습니다
+- 출발 화면의 언어 버튼이 제목을 가리지 않게 하고, 한국어와 English를 나란히 놓았습니다
+- 한국에서 앱 안의 브라우저로 열어도 한국어로 시작합니다
 - 방송용 카메라 연출을 추가했습니다 (주소 뒤에 `?live=1`)
 
 English:
 
 - On phones, the performance panel no longer covers the fork notice
+- The language switch no longer covers the title and now shows both languages
+- Starts in Korean when opened in Korea, even in an in-app browser
 - Added a broadcast camera that picks its own shots (`?live=1`)
 
 ## 0.5.1 (2026-12-23)
