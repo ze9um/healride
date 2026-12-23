@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PHONE } from '../core/phone.js';
 import { addIndex, useLods } from '../render/lod.js';
-import { height, mask, field, WORLD, PAD } from './route.js';
+import { height, mask, field, WORLD, PAD, RING } from './route.js';
 import { hook, U } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { S } from './season.js';
@@ -113,7 +113,7 @@ export class Terrain {
     { const n = WORLD / 256, H = (i, j) => { const a = Math.min(n - 1, i >> 5), b = Math.min(n - 1, j >> 5), u = i - a * 32 + 1, v = j - b * 32 + 1; return this.nodes[b * n + a].lo.geometry.attributes.position.array[(v * 35 + u) * 3 + 1]; }; this.hz = new Horizon(WORLD, H); for (const q of this.nodes) q.top = q.lo.geometry.boundingBox.max.y + 11; }
     // 외곽 산맥: 바깥으로 갈수록 성긴 극좌표 링
     const A = 900, R = 84, pos = [], nor = [], am = [], ix = [], hh = (x, z) => height(x, z);
-    for (let r = 0; r <= R; r++) { const rad = r === 0 ? 1960 : 1960 * Math.pow(15600 / 1960, r / R);
+    for (let r = 0; r <= R; r++) { const rad = r === 0 ? RING : RING * Math.pow(15600 / RING, r / R);
       for (let a = 0; a <= A; a++) { const t = a / A * Math.PI * 2; let x = Math.sin(t) * rad, z = Math.cos(t) * rad; const e = 34 + rad * .006, h = hh(x, z), fo = mask.forest; const nx = hh(x - e, z) - hh(x + e, z), nz = hh(x, z - e) - hh(x, z + e), l = Math.hypot(nx, nz, 2 * e);
         const inside = Math.max(Math.abs(x), Math.abs(z)) < WORLD / 2 - 40; pos.push(x, h - (inside ? 14 : 0), z); nor.push(nx / l, 2 * e / l, nz / l); am.push(fo * 255, 0, 0, 0); } if (r % 6 === 0) await yieldFn(1); }
     for (let r = 0; r < R; r++) for (let a = 0; a < A; a++) { const k = r * (A + 1) + a; ix.push(k, k + 1, k + A + 1, k + 1, k + A + 2, k + A + 1); }

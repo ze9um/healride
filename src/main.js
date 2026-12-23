@@ -13,7 +13,7 @@ import { Weather } from './render/weather.js';
 import { FarShade, BikeShade } from './render/shade.js';
 import { loadSimp } from './render/rig.js';
 import { Post } from './render/post.js'; import { Stereo, Panes } from './render/stereo.js';
-import { LENGTH, N, SECTIONS, sectionWeights, sectionIndex, nearRiver, loadDem, ground, height, mask, grade } from './world/route.js';
+import { COURSE, LENGTH, N, SECTIONS, sectionWeights, sectionIndex, nearRiver, loadDem, ground, height, mask, grade } from './world/route.js';
 import { Terrain } from './world/terrain.js';
 import { buildRoad, buildWater } from './world/road.js';
 import { Props } from './world/props.js';
@@ -37,13 +37,13 @@ async function boot() {
   const samples = q.has('aa') ? +q.get('aa') : matchMedia('(pointer:coarse)').matches ? 0 : 2, scene = new THREE.Scene(), post = new Post(renderer, samples, matchMedia('(pointer:coarse)').matches);
   await loadDem(import.meta.env.BASE_URL + 'tex/dem_gurye.png'); const slim = matchMedia('(pointer:coarse)').matches ? loadSimp() : null; await loadAssets(renderer, (k) => prog('아스팔트가 마르길 기다리는 중', k * .25)); await slim; await document.fonts.load('700 40px "Pretendard Variable"', '솔재들말물안리읍내고개마을느티나무골버스정류장시간표교내 0123456789:.kmSoljaeDuMrniEgw/h-').catch(() => {});
   const atm = new Atmosphere(scene, renderer); atm.setNoise(T.noise); atm.set(TIMES[q.get('time')] ? q.get('time') : 'day', true, WEATHER[q.get('weather')] ? q.get('weather') : 'clear'); const weather = new Weather(scene, post), sbs = new Stereo(renderer, post, weather, matchMedia('(pointer:coarse)').matches);
-  const terrain = new Terrain(); scene.add(terrain.group); await terrain.build(async (k) => { prog('구례에서 산을 빌려 오는 중', .25 + k * .4); await tick(); });
-  buildRoad(scene); buildWater(scene); prog('이장님께 인사드리는 중', .68); await tick();
-  const props = new Props(scene, atm); buildRail(scene, terrain, props); prog('나무를 한 그루씩 심는 중, 허리가 조금 아픕니다', .76); await tick();
+  const terrain = new Terrain(); scene.add(terrain.group); await terrain.build(async (k) => { prog(COURSE === 'uiam' ? '춘천에서 호수를 담아 오는 중' : '구례에서 산을 빌려 오는 중', .25 + k * .4); await tick(); });
+  const uiam = COURSE === 'uiam' ? await import('./world/uiamscene.js') : null; if (uiam) uiam.ways(scene); else { buildRoad(scene); buildWater(scene); } prog('이장님께 인사드리는 중', .68); await tick();
+  const props = uiam ? new uiam.UiamProps(scene, atm) : new Props(scene, atm); if (!uiam) buildRail(scene, terrain, props); prog('나무를 한 그루씩 심는 중, 허리가 조금 아픕니다', .76); await tick();
   const forest = new Forest(scene, renderer); props.clear.foot = (x, z, r) => { props.side = true; const v = props.clear(x, z, r); props.side = false; return v; }; forest.plantRoadside(props.clear); const grass = new Grass(scene, 1); if (matchMedia('(pointer:coarse)').matches) { grass.reach = .42; grass.tier.value = .35; } const ride = new Ride(+(q.get('s') || .012) * LENGTH); ride.phase = 0; prog('풀벌레에게 자리를 안내하는 중', .84); await tick();
   forest.hz = terrain.hz; if (matchMedia('(pointer:coarse)').matches) forest.leavesLast(); props.seal(); scene.traverse((o) => { if (!o.isMesh && !o.isGroup && !o.isLine) return; if (o.matrixAutoUpdate) o.updateMatrix(); o.matrixAutoUpdate = false; }); scene.updateMatrixWorld(true); scene.matrixAutoUpdate = false; /* 풍경은 움직이지 않으니 매 프레임 행렬을 다시 곱하지 않는다 */
   forest.prewarm(ride.x, ride.z); grass.prewarm(ride.x, ride.z); prog('타이어에 바람 넣는 중', .94); await tick();
-  const train = new Train(scene), bike = new Bike(scene, atm, wantF() ? 'f' : 'm'), farShade = new FarShade(renderer, forest), bikeShade = new BikeShade(renderer), rig = new CamRig(canvas, 1), snd = new Sound(), fade = $('fade'), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), look = new THREE.Vector3(), w = [0, 0, 0, 0], rv = {}, life = new Life(scene, forest, props, snd);
+  const train = uiam ? props.traffic : new Train(scene), bike = new Bike(scene, atm, wantF() ? 'f' : 'm'), farShade = new FarShade(renderer, forest), bikeShade = new BikeShade(renderer), rig = new CamRig(canvas, 1), snd = new Sound(), fade = $('fade'), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), look = new THREE.Vector3(), w = [0, 0, 0, 0], rv = {}, life = new Life(scene, forest, props, snd);
   /* 화면 해상도는 기기 크기에 맞춰 상한까지 고정하고, 내부 렌더 비율(scale)만 성능에 따라 바꾼다 */
   const phone = matchMedia('(pointer:coarse)').matches, LIM = phone ? { px: 1.1e6, side: 1920, dpr: 3 } : { px: 3.7e6, side: 2560, dpr: 2 }, fixed = q.has('ratio'), S0 = phone ? .78 : devicePixelRatio > 1.3 ? .8 : 1, S1 = phone ? .85 : 1, SMIN = .45;
   let ratio = +(q.get('ratio') || 0), scale = q.has('scale') ? +q.get('scale') : fixed ? 1 : S0, auto = !fixed && !q.has('scale'), W = 0, H = 0, dirty = true, asked = 0, D = 0, OW = 4, OH = 4;
