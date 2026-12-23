@@ -57,7 +57,7 @@ npm run verify   # headless Chromium checks (needs Playwright), results in verif
 | G | Change rider |
 | M | Mute |
 | Space | Bike bell ("Bell" button on phones). Birds take off and villagers wave |
-| Drag | Look around |
+| Drag, or I J K L | Look around (turns back to the road a moment after you let go) |
 | Click the center | Pause / resume |
 | `F` or the top-right button | Full screen (shown only where the browser allows it) |
 | Hold the center | Hide / show the buttons |
@@ -110,7 +110,8 @@ Counted from the Claude Code session logs, subagents included (as of 2026-12-23)
 | 15 | v0.5.5  | 5 | 0.01M | 0.02M | 1.79M |
 | 16 | v0.5.6  | 6 | 0.01M | 0.18M | 1.63M |
 | 17 | v0.6.0  | 18 | 0.02M | 0.04M | 4.53M |
-|  | **Total** | **751** | **1.50M** | **7.69M** | **190.65M** |
+| 18 | v0.6.1  | 4 | 0.01M | 0.01M | 1.12M |
+|  | **Total** | **755** | **1.50M** | **7.70M** | **191.77M** |
 <!-- /tokens -->
 
 Cache reads count earlier conversation and code being read again. The same content is counted on every response, so this is not the amount of new work.
