@@ -1,7 +1,7 @@
 // 길에서 만나는 것들. 앞쪽 길가에 하나씩 나타나 라이더와 벨 소리에 반응하고, 지나가면 사라진다
 import { Draw } from './draw.js';
 import { QUAD, BIRD } from './models.js';
-import { point, ground, mask, wrapS, branchOf, nearRiver, river, onBridge, underRail, halfAt, nearRoad } from '../world/route.js';
+import { point, ground, mask, wrapS, branchOf, nearRiver, river, onBridge, underRail, halfAt, nearRoad, roadY } from '../world/route.js';
 import { clamp, lerp } from '../core/noise.js';
 const R = Math.random, rr = (a, b) => a + (b - a) * R(), ang = (a) => Math.atan2(Math.sin(a), Math.cos(a)), yawTo = (dx, dz) => Math.atan2(-dx, -dz), turn = (a, b, k) => a + ang(b - a) * k, P = {}, NR = {};
 const ahead = (s, d) => { const b = branchOf(s); return b ? Math.min(b.end - 1, s + d) : wrapS(s + d); };
@@ -17,6 +17,8 @@ export const MEET = {
   magpie: { w: (e) => .5 * e.v + .7 * e.m + .3 * e.r + .15 * e.f, gap: 420 },
   pheasant: { w: (e) => (.6 * e.v + .35 * e.f + .2 * e.r) * e.dry * (.7 + .6 * e.sp), gap: 900 },
   egret: { w: (e) => (1.2 * e.v + .6 * e.r) * (1 - .35 * e.wi), gap: 380 }, // 겨울에는 텃새인 왜가리
+  swallow: { w: (e) => (e.sp + e.su) * e.dry * (1.0 * e.v + 1.3 * e.m + .5 * e.r) * (1 - .4 * e.eve), gap: 700 }, // 여름 철새
+  kingfisher: { w: (e) => 1.5 * e.r * (1 - .75 * e.wi) * (.3 + .7 * e.dry), gap: 600 },
   duck: { w: (e) => 1.7 * e.r, gap: 420 },
   goose: { w: (e) => (e.au + 1.2 * e.wi) * e.dry * (1.0 * e.v + .8 * e.r + .5 * e.m) * (.25 + e.eve + .5 * e.mor), gap: 1100 },
 };
@@ -29,6 +31,20 @@ const MOVES = {
       else { live = true; if (a.k === 'egret') { b.hop -= dt; if (b.hop < 0) { b.hop = rr(3, 7); b.want = b.yaw + rr(-.8, .8); } b.yaw = turn(b.yaw, b.want ?? b.yaw, 1 - Math.exp(-dt * .8)); } else { b.hop -= dt; if (b.hop < 0) { b.hop = rr(.5, 1.9); b.want = R() * 6.28; b.jump = R() < .6 ? 1 : 0; b.peck = R() < .6 ? 1 : 0; } if (b.jump > 0) { b.jump -= dt * 5; b.yaw = turn(b.yaw, b.want, 1 - Math.exp(-dt * 12)); const v = (a.k === 'magpie' ? .9 : .5) * dt, nx = b.x - Math.sin(b.yaw) * v, nz = b.z - Math.cos(b.yaw) * v; if (Math.hypot(nx - a.x, nz - a.z) < F.spread) { b.x = nx; b.z = nz; } } b.y = b.y0 + Math.max(0, Math.sin(Math.max(0, b.jump) * Math.PI)) * .035; b.pitch = -.6 * b.peck * Math.max(0, Math.sin(b.hop * 8)); } }
       L.D.bird(a.k, b); }
     return live;
+  },
+  /* 제비 떼: 길 위를 낮게 가르며 한동안 앞서거니 엇갈리거니 날다가 떠난다 */
+  swallow(a, dt, L) {
+    const r = L.r; if (L.rung(a, 60)) a.stay = Math.min(a.stay, a.t); const out = Math.max(0, a.t - a.stay), far = 13.5 + 55 * Math.exp(-a.t * .55) + out * out * 2.2; let live = false;
+    for (const b of a.list) { const T = a.t * b.w + b.wob, d = far + 7 * Math.sin(T * .83 + b.wob * 2), s = ahead(r.s, Math.max(5, d)), p = point(s, 6.2 * Math.sin(T * 1.05) + 1.2 * Math.sin(T * 2.3), P), y = roadY(s) + 1.1 + (underRail(s, 25) ? 1.2 : 3.4) * (.5 + .5 * Math.sin(T * 1.5 + 1)) + (underRail(s, 25) ? 0 : 6 * Math.exp(-a.t * .7) + out * 3.2);
+      const dx = p.x - b.x, dz = p.z - b.z, D = Math.hypot(dx, dz) || 1e-6, k = 1 - Math.exp(-dt * 5), m = Math.min(D * k, 24 * dt); b.x += dx / D * m; b.z += dz / D * m; const vy = (y - b.y) * k; b.y += vy; if (m > .002) { const e = ang(yawTo(dx, dz) - b.yaw); b.yaw += e * (1 - Math.exp(-dt * 8)); b.roll += (clamp(e * 2.2, -1.1, 1.1) - b.roll) * (1 - Math.exp(-dt * 6)); b.pitch += (clamp(Math.atan2(vy, m), -.6, .6) - b.pitch) * (1 - Math.exp(-dt * 6)); }
+      b.glide = Math.sin(T * 1.9) > .25; b.ph += dt * 52; b.amp = .75; if (Math.hypot(b.x - r.x, b.z - r.z) < 150) live = true; L.D.bird('swallow', b); }
+    const q = a.list[0]; a.x = q.x; a.z = q.z; a.y = q.y; a.say -= dt; if (a.say < 0 && a.near < 35) { a.say = rr(5, 9); L.say('swallow', .10, a.x, a.z); } return live && out < 12;
+  },
+  /* 물총새: 가드레일에 앉아 있다가 물 위로 파랗게 스쳐 간다. 앉을 곳이 없으면 뒤에서 강을 따라 앞질러 간다 */
+  kingfisher(a, dt, L) {
+    if (!a.fly) { a.hop -= dt; if (a.hop < 0) { a.hop = rr(1, 2.6); a.want = a.yaw0 + rr(-.7, .7); } a.yaw = turn(a.yaw, a.want ?? a.yaw, 1 - Math.exp(-dt * 10)); a.pitch = -.25 * Math.max(0, Math.sin(a.hop * 5)); if (a.near < 11 || L.rung(a, 40)) { a.fly = 1; a.v = 2; a.yaw = L.r.yaw; a.gone = 0; L.say('kingfisher', .12, a.x, a.z); } }
+    else { a.gone += dt; const along = a.perched && a.gone < 1.3; a.v += ((along ? 11 : 15) - a.v) * (1 - Math.exp(-dt * 2.4)); const n = nearRiver(a.x, a.z, NR); if (!n || a.gone > 8) return false; const j = clamp(n.i + a.dir * Math.round(16 / a.step), 1, river.length - 2), q = river[j], tx = q.x - q.tz * a.off, tz = q.z + q.tx * a.off, e = ang((along ? L.r.yaw - .10 : yawTo(tx - a.x, tz - a.z)) - a.yaw), k = along ? 5 : 2.6; a.yaw += e * (1 - Math.exp(-dt * k)); a.roll = clamp(e, -.7, .7); const over = Math.abs(n.d) < 11, y = along ? a.y + .25 * Math.sin(a.gone * 4) : over ? n.y + .75 : Math.max(n.y + .75, ground(a.x, a.z) + .7); a.y += (y - a.y) * (1 - Math.exp(-dt * 2.8)); a.x -= Math.sin(a.yaw) * a.v * dt; a.z -= Math.cos(a.yaw) * a.v * dt; a.pitch = 0; a.ph += dt * 78; a.amp = .8; }
+    L.D.bird('kingfisher', a); return true;
   },
   /* 청설모·다람쥐: 놀라면 길을 건너거나 나무를 타고 올라간다 */
   rodent(a, dt, L) {
@@ -68,7 +84,7 @@ const MOVES = {
   goose(a, dt, L) { a.x -= Math.sin(a.yaw) * 13 * dt; a.z -= Math.cos(a.yaw) * 13 * dt; const c = Math.cos(a.yaw), s = Math.sin(a.yaw); for (const b of a.list) { const lx = b.lx + Math.sin(a.t * .5 + b.wob) * .5, lz = b.lz + Math.cos(a.t * .4 + b.wob) * .5; L.D.bird('goose', { x: a.x + c * lx + s * lz, y: a.y + Math.sin(a.t * .6 + b.wob) * .5, z: a.z - s * lx + c * lz, yaw: a.yaw, fly: 1, ph: a.t * 17 + b.wob, amp: .55, s: 2.5, tint: [.5, .48, .48] }); } return a.t < 48; },
 };
 export class Life {
-  constructor(scene, forest, props, snd) { this.D = new Draw(scene); this.f = forest; this.props = props; this.snd = snd; this.actors = []; this.last = {}; this.met = {}; this.next = 45; this.bellT = -9; this.t = 0; this.bugs = null; this.todo = ['sparrow', 'magpie', 'squirrel', 'chipmunk', 'egret', 'gorani', 'duck', 'duckling', 'cat', 'dog', 'farmer', 'pheasant', 'goose', 'butterfly', 'dragonfly']; this.e = {}; this.D.make('butterfly'); this.D.make('duckling'); /* 셰이더를 출발 전에 준비한다 */ }
+  constructor(scene, forest, props, snd) { this.D = new Draw(scene); this.f = forest; this.props = props; this.snd = snd; this.actors = []; this.last = {}; this.met = {}; this.next = 45; this.bellT = -9; this.t = 0; this.bugs = null; this.todo = ['sparrow', 'magpie', 'squirrel', 'chipmunk', 'egret', 'gorani', 'duck', 'duckling', 'cat', 'dog', 'farmer', 'pheasant', 'swallow', 'kingfisher', 'goose', 'butterfly', 'dragonfly']; this.e = {}; this.D.make('butterfly'); this.D.make('duckling'); /* 셰이더를 출발 전에 준비한다 */ }
   /** 모양은 화면이 뜬 뒤 하나씩 만든다 */
   prepare() { const go = () => { const k = this.todo.shift(); if (!k) return; this.D.make(k); setTimeout(go, 160); }; setTimeout(go, 700); }
   ready() { for (const k of this.todo.splice(0)) this.D.make(k); }
@@ -92,6 +108,10 @@ export class Life {
     if (k === 'dog') { const p = tries(8, (sd) => this.spot(far ?? rr(60, 90), sd * rr(3.7, 4.1), false, 1.2)); return !!p && add({ ...base, ...p, st: 'sit', sit: 1, trot: 1, yaw: p.yaw + Math.sign(p.lat) * 1.9, tint: R() < .4 ? [1.15, 1.25, 1.5] : null }, 'dog'); }
     if (k === 'farmer') { const p = tries(10, (sd) => { const q = this.spot(far ?? rr(110, 150), sd * rr(4.4, 5.4), false, 1.8); return !q || mask.paddy > .3 ? null : q; }); return !!p && add({ ...base, ...p, yaw0: p.yaw - Math.sign(p.lat) * rr(1, 2), yaw: p.yaw, wave: 0, keep: 0, long: 0 }, 'farmer'); }
     if (k === 'duck') { const p = point(wrapS(this.r.s + (far ?? rr(60, 100))), 0, P), v = nearRiver(p.x, p.z, NR); if (!v || Math.abs(v.d) > 42) return false; const i = v.i, a = river[i], b = river[Math.min(river.length - 1, i + 1)], step = Math.hypot(b.x - a.x, b.z - a.z) || 2; if (i < 8 || i > river.length - 12) return false; const kids = (this.e.sp || this.e.su) && R() < .75, list = [{ k: 'duck', back: 0, side: 0, s: 1 }]; if (kids) for (let n = 0; n < 6; n++) list.push({ k: 'duckling', back: .55 + n * .27, side: (n % 2 ? .1 : -.1), s: 1.1 }); else for (let n = 0; n < 2 + R() * 2; n++) list.push({ k: 'duck', back: .8 + n * .9, side: n % 2 ? .7 : -.6, s: .95 }); return add({ ...base, x: a.x, y: a.y, z: a.z, i, step, dir: R() < .5 ? 1 : -1, off: Math.sign(v.d) * rr(2, 5.5), list, fast: 0 }, 'duck'); }
+    if (k === 'swallow') { const p = this.spot(far ?? 70, 0, false, 0); if (!p) return false; const list = Array.from({ length: 3 + (R() * 3 | 0) }, () => ({ x: p.x + rr(-6, 6), y: p.y + rr(7, 10), z: p.z + rr(-6, 6), yaw: R() * 6.28, roll: 0, pitch: 0, fly: 1, ph: R() * 6, wob: R() * 6.28, w: rr(.85, 1.15), s: rr(.95, 1.05) })); return add({ ...base, ...p, list, stay: rr(16, 24), say: 1.5 }, 'swallow'); }
+    if (k === 'kingfisher') { const r = this.r, s0 = r.s, run = this.props.runs.find(([sd, a, b]) => sd > 0 && a < s0 + (far ?? 90) - 6 && b > s0 + (far ?? 55) + 6), s = s0 + (far ?? rr(55, 90)), here = nearRiver(r.x, r.z, NR); if (!here || Math.abs(here.d) > 45) return false; const i = here.i, a = river[i], b = river[Math.min(river.length - 1, i + 1)], step = Math.hypot(b.x - a.x, b.z - a.z) || 2, dir = a.tx * -Math.sin(r.yaw) + a.tz * -Math.cos(r.yaw) > 0 ? 1 : -1, off = Math.sign(here.d) * rr(4, 7); if (i < 20 || i > river.length - 60) return false;
+      if (run && s > run[1] + 7 && s < run[2] - 7) { const p = point(s, 4.70, {}); return add({ ...base, x: p.x, z: p.z, y: p.y + .66, yaw: p.yaw - 1.2, yaw0: p.yaw - 1.2, hop: 1, fly: 0, perched: true, roll: 0, step, dir, off }, 'kingfisher'); }
+      const q = river[clamp(i - dir * Math.round(14 / step), 1, river.length - 2)]; this.snd.spot?.('kingfisher', .10, q.x - r.x, q.z - r.z, r.yaw); return add({ ...base, x: q.x - q.tz * off, z: q.z + q.tx * off, y: q.y + .8, yaw: yawTo(q.tx * dir, q.tz * dir), fly: 1, v: 14, roll: 0, step, dir, off }, 'kingfisher'); }
     if (k === 'goose') { const yaw = this.r.yaw + (R() < .5 ? 1 : -1) * rr(.9, 1.6), n = 11 + (R() * 8 | 0), list = Array.from({ length: n }, (_, i) => { const j = Math.ceil(i / 2), sd = i % 2 ? 1 : -1; return { lx: sd * j * 3, lz: j * 3.2, wob: R() * 6 }; }), fx = -Math.sin(this.r.yaw), fz = -Math.cos(this.r.yaw); return add({ ...base, far: 1, x: this.r.x + fx * 185 + Math.sin(yaw) * 150, z: this.r.z + fz * 185 + Math.cos(yaw) * 150, y: this.r.y + rr(30, 38), yaw, list }, 'goose') && (this.say('geese', .16, fx * 40, fz * 40), true); }
     return false;
   }
