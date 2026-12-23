@@ -4,7 +4,7 @@ const KEY = 'r731.nocount', live = location.hostname === 'ze9um.github.io';
 const store = (f) => { try { return f(localStorage); } catch { return null; } };
 
 export function count(path, title, event) {
-  if (!live || navigator.webdriver || new URLSearchParams(location.search).has('live') || store((s) => s.getItem(KEY))) return;
+  if (!live || navigator.webdriver || store((s) => s.getItem(KEY))) return;
   const d = new URLSearchParams({ p: path, t: title, r: document.referrer, s: screen.width, q: location.search, rnd: Math.random().toString(36).slice(2, 7) });
   if (event) d.set('e', 'true');
   try { navigator.sendBeacon('https://ze9um.goatcounter.com/count?' + d); } catch { /* 통계는 실패해도 게임에 영향이 없다 */ }
