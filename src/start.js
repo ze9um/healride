@@ -10,7 +10,7 @@ const mem = { get(k) { try { return localStorage.getItem('r731.' + k); } catch {
 const courses = [...document.querySelectorAll('#course button')], langs = [...$('lang').children]; let gone = false;
 const choose = (c) => { pick.course = c; for (const e of courses) { const on = e.dataset.c === c; e.classList.toggle('on', on); e.setAttribute('aria-pressed', on); } $('credit').hidden = c !== 'uiam'; };
 const speak = () => { apply(); for (const e of langs) e.setAttribute('aria-pressed', e.lang === document.documentElement.lang); };
-const common = () => import('./core/assets.js').then((m) => m.preload());
+const common = () => { import('./core/assets.js').then((m) => m.preload()); import('./audio/bank.js').then((m) => m.begin()); };
 
 async function go() {
   if (gone) return; gone = true;

@@ -1,5 +1,6 @@
 import { tr, isEn } from './ui/lang.js';
 import * as THREE from 'three';
+import { Pace } from './core/pace.js';
 import { loadAssets, T } from './core/assets.js';
 import { Atmosphere, U, TIMES, TIME_KEYS, WEATHER, WEATHER_KEYS } from './render/atmosphere.js';
 import { weatherName } from './render/atmosphere.js';
@@ -93,7 +94,7 @@ async function boot() {
     canvas.addEventListener('pointerup', (e) => { if (!d) return; const { mid, at } = d, long = e.timeStamp - at > 600; end(); if (mid) (long ? act.bare : act.pause)(); else if (!long) act.stats(); }); canvas.addEventListener('pointercancel', end); canvas.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); /* 휠 클릭의 자동 스크롤 막기 */ }
   const st = { t: 0, n: 0, w: 0 }, info = (raw) => { if ($('info').hidden || bench || raw > .5) return; st.t += raw; st.n++; st.w = Math.max(st.w, raw); if (st.t < .5) return; const r = G.res(), i = G.info; $('rows').innerHTML = [['프레임', `${(st.n / st.t).toFixed(0)} fps`], ['평균 / 최대', `${(st.t / st.n * 1000).toFixed(1)} / ${(st.w * 1000).toFixed(1)} ms`], ['CPU', `${G.cpu.toFixed(1)} ms`], ['화면', r.out.join('×')], ['내부', `${r.inner.join('×')} (${Math.round(r.scale * 100)}%)`], ['단계', G.hot ? tr('발열 절약 (30 fps)') : `${lv + 1} / ${LAST + 1}`], ['그리기', i.calls + (isEn() ? '' : '회')], ['삼각형', isEn() ? `${(i.tris / 1e6).toFixed(2)}M` : `${(i.tris / 1e4).toFixed(0)}만`], ['버전', __VERSION__]].map(([a, b]) => `<dt>${tr(a)}</dt><dd>${b}</dd>`).join(''); st.t = st.n = st.w = 0; };
 
-  const hz = { l: 0, a: [], k: 1, n: 0, to: 55 };
+  const hz = new Pace(55);
   let last = 0, hudT = 0, tilt = 0, ema = 16, slow = 0, fast = 0;
   const frameFn = (dt, sim = true) => {
     const t0 = performance.now(); sectionWeights(ride.s, w); if (sim) ride.step(dt, inp); if (sim) { train.update(dt, ride); life.update(dt, ride, situation(w, atm.key, atm.rain, U.uWind.value, atm.sea, atm.fall, +(atm.wx === 'cloud'))); } bike.fwd = rig.fwd; bike.lite = phone || G.low; bike.update(sim ? dt : 0, { ...ride, v: ride.v }, rig.fp, rig.fp || rig.zoom < .8); ride.phase = bike.phase; if (sim) G.dir?.update(dt); rig.update(dt, ride, rig.snap); rig.snap = false; const cam = rig.cam; cam.getWorldDirection(look); const hl = Math.hypot(look.x, look.z) || 1;
@@ -113,7 +114,7 @@ async function boot() {
   let lv = phone ? 2 : S0 < 1 ? 1 : 0; { const k = parseInt(mem.get('lv')); if (phone && k >= 0 && k <= LAST) lv = k; } /* 지난번에 맞았던 단계에서 시작한다 */ const tn = { hot: 0, rest: 0, cool: 60, t: -2, n: 0, sum: 0, good: 0, wait: 6, up: false };
   const step = (k) => { lv = Math.max(0, Math.min(LAST, k)); const [a, px, g] = STEPS[lv]; scale = a; grass.reach = g; if (phone) { grass.tierTo = Math.min(.35, g); mem.set('lv', lv); } G.low = lv >= 3; if (LIM.px !== px) { LIM.px = px; resize(); } else inner(); for (const p of [post, sbs.post2]) p?.aa(!phone && lv < 3 ? samples : 0); grass.last.x = 1e9; tn.t = -.6; tn.n = tn.sum = 0; };
   /* 발열 절약: 폰이 뜨거워지면 가장 가벼운 단계도 60 fps를 못 지키고 들쭉날쭉해진다. 부담을 더 덜고 30 fps로 고르게 달리다가, 식을 시간을 준 뒤 다시 올려 본다 */
-  const heat = (on) => { G.hot = on; hz.a = []; hz.to = on ? 28 : 55; atm.shEvery = on ? 6 : 3; bikeShade.every = on ? 3 : 2; const [a, , g] = STEPS[lv]; scale = on ? .64 : a; grass.reach = on ? .18 : g; inner(); tn.t = -.8; tn.n = tn.sum = tn.hot = tn.good = 0; tn.rest = tn.cool; };
+  const heat = (on) => { G.hot = on; hz.aim(on ? 28 : 55); atm.shEvery = on ? 6 : 3; bikeShade.every = on ? 3 : 2; const [a, , g] = STEPS[lv]; scale = on ? .64 : a; grass.reach = on ? .18 : g; inner(); tn.t = -.8; tn.n = tn.sum = tn.hot = tn.good = 0; tn.rest = tn.cool; };
   const tune = (raw) => {
     if (G.hot) { if ((tn.rest -= Math.min(raw, .1)) <= 0) { tn.cool = Math.min(300, tn.cool * 2); heat(false); } return; }
     if ((tn.t += raw) < 0 || raw > .12) return; tn.sum += Math.min(raw, .08); tn.n++; if (tn.t < 2 || tn.n < 12) return;
@@ -132,7 +133,7 @@ async function boot() {
   $('bench').onclick = (e) => { e.currentTarget.blur(); if ($('bench').textContent === tr('닫기')) { $('bench').textContent = tr('정밀 측정'); st.t = st.n = st.w = 0; } else act.bench(); };
   const benchTick = (raw) => { const b = bench; if (!b) return; if (b.i >= 0 && b.n++ >= (G.benchN ? 1 : 10)) { b.sum += raw; if (b.sum < .9 && b.n < 70 || b.n < (G.benchN || 16)) return; b.out.push([CASES[b.i][0], b.sum / (b.n - (G.benchN ? 1 : 10)) * 1000]); } else if (b.i >= 0) return; b.undo?.(); b.n = b.sum = 0; if (++b.i >= CASES.length) { b.undo = null; b.done(); return; } b.undo = CASES[b.i][1](); $('bench').textContent = `${tr('재는 중')} ${b.i + 1}/${CASES.length}`; };
   /* 120 Hz 폰에서는 두 번에 한 번만 그린다. 화면 주기를 재서 55 fps 이상 남을 때만 나눈다 */
-  const skip = (now) => { const d = now - hz.l; hz.l = now; if (!phone && !G.cap) return false; if (d > 2 && d < 60) hz.a.push(d); if (hz.a.length >= 40) { hz.a.sort((x, y) => x - y); hz.k = Math.max(1, Math.floor(1000 / hz.a[8] / hz.to)); hz.a = []; } return ++hz.n % hz.k !== 0; }; G.hz = hz;
+  const skip = (now) => ((phone || G.cap) && !bench ? hz.skip(now) : false); G.hz = hz;
   const loop = (now) => {
     requestAnimationFrame(loop); if (G.paused) { last = now; return; } if (skip(now)) return; const raw = last ? (now - last) / 1000 : .016; last = now;
     if (dirty && now - asked > 160) { if (Math.abs(canvas.clientWidth - W) + Math.abs(canvas.clientHeight - H) > 1 || devicePixelRatio !== D) resize(); dirty = false; } // 주소창이 움직이는 동안은 기다린다
@@ -140,7 +141,7 @@ async function boot() {
   };
   { const k = q.get('season') || mem.get('sea'); if (SEASONS[k] && k !== 'autumn') { atm.sea = k; season(k); } }
   { const o = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); if (renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(scene, rig.cam).catch(() => {}); else renderer.compile(scene, rig.cam); renderer.setRenderTarget(o); } /* 나중에 나타날 재질도 미리 컴파일해 달리다가 끊기지 않게 한다 */ paint(); prog('해를 알맞은 높이에 거는 중', .97); await tick(); frameFn(.016, false); prog('다 왔습니다. 헬멧 끈을 조여 주세요', 1); await tick(); frameFn(.016, false);
-  snd.prepare(); life.prepare(); addEventListener('pointerdown', () => { if (snd.ready && !snd.halt && snd.ctx.state !== 'running') snd.ctx.resume().catch(() => {}); }); // 불러오는 사이 멈춘 소리는 다음에 닿을 때 켠다
-  started = true; warn(); $('load').classList.add('off'); $('touch').hidden = !coarse; $('hud').hidden = false; canvas.focus(); snd.start().catch(() => {}); if (q.has('sbs')) act.sbs(); requestAnimationFrame(loop); window.__game = G;
+  snd.prepare(); life.ready(); addEventListener('pointerdown', () => { if (snd.ready && !snd.halt && snd.ctx.state !== 'running') snd.ctx.resume().catch(() => {}); }); // 불러오는 사이 멈춘 소리는 다음에 닿을 때 켠다
+  for (let i = 0; i < 12; i++) { frameFn(.016, false); await new Promise(requestAnimationFrame); } /* 처음 몇 프레임의 준비 작업은 불러오는 화면 뒤에서 끝낸다 */ started = true; warn(); $('load').classList.add('off'); $('touch').hidden = !coarse; $('hud').hidden = false; canvas.focus(); snd.start().catch(() => {}); if (q.has('sbs')) act.sbs(); requestAnimationFrame(loop); window.__game = G;
 }
 boot().catch((e) => { console.error(e); prog('불러오지 못했습니다. 새로고침해 주세요', 0); });

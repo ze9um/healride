@@ -86,8 +86,6 @@ const MOVES = {
 };
 export class Life {
   constructor(scene, forest, props, snd) { this.D = new Draw(scene); this.f = forest; this.props = props; this.snd = snd; this.actors = []; this.last = {}; this.met = {}; this.next = 45; this.bellT = -9; this.t = 0; this.bugs = null; this.todo = ['sparrow', 'magpie', 'squirrel', 'chipmunk', 'egret', 'gorani', 'duck', 'duckling', 'cat', 'dog', 'farmer', 'pheasant', 'swallow', 'kingfisher', 'goose', 'butterfly', 'dragonfly']; this.e = {}; this.D.make('butterfly'); this.D.make('duckling'); /* 셰이더를 출발 전에 준비한다 */ }
-  /** 모양은 화면이 뜬 뒤 하나씩 만든다 */
-  prepare() { const go = () => { const k = this.todo.shift(); if (!k) return; this.D.make(k); setTimeout(go, 160); }; setTimeout(go, 700); }
   ready() { for (const k of this.todo.splice(0)) this.D.make(k); }
   floor(x, z) { return ground(x, z); }
   bell() { this.bellT = this.t; this.snd.ring?.(); }
