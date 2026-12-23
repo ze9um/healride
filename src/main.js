@@ -5,6 +5,7 @@ import { loadAssets, T } from './core/assets.js';
 import { Atmosphere, U, TIMES, TIME_KEYS, WEATHER, WEATHER_KEYS } from './render/atmosphere.js';
 import { weatherName } from './render/atmosphere.js';
 import { SEASONS, SEASON_KEYS, applySeason } from './world/season.js';
+import { branches, branchOf } from './world/route.js';
 import { Weather } from './render/weather.js';
 import { FarShade } from './render/shade.js';
 import { Post } from './render/post.js';
@@ -29,14 +30,14 @@ async function boot() {
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); } catch { prog('이 브라우저에서 WebGL 2를 켤 수 없습니다. 하드웨어 가속을 켜고 새로고침하세요', 0); return; }
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;
   const samples = q.has('aa') ? +q.get('aa') : 2, scene = new THREE.Scene(), post = new Post(renderer, samples);
-  await loadDem(import.meta.env.BASE_URL + 'tex/dem_gurye.png'); await loadAssets(renderer, (k) => prog('길을 닦는 중', k * .25)); await document.fonts.load('700 40px "Pretendard Variable"', '솔재들말물안리읍내고개마을느티나무골버스정류장시간표교내 0123456789:.kmSoljaeDuMrniEgw/h-').catch(() => {});
+  await loadDem(import.meta.env.BASE_URL + 'tex/dem_gurye.png'); await loadAssets(renderer, (k) => prog('아스팔트가 마르길 기다리는 중', k * .25)); await document.fonts.load('700 40px "Pretendard Variable"', '솔재들말물안리읍내고개마을느티나무골버스정류장시간표교내 0123456789:.kmSoljaeDuMrniEgw/h-').catch(() => {});
   const atm = new Atmosphere(scene, renderer); atm.setNoise(T.noise); atm.set(TIMES[q.get('time')] ? q.get('time') : 'day', true, WEATHER[q.get('weather')] ? q.get('weather') : 'clear'); const weather = new Weather(scene, post);
-  const terrain = new Terrain(); scene.add(terrain.group); await terrain.build(async (k) => { prog('산과 들을 펼치는 중', .25 + k * .4); await tick(); });
-  buildRoad(scene); buildWater(scene); prog('마을을 짓는 중', .68); await tick();
-  const props = new Props(scene, atm); prog('나무를 심는 중', .76); await tick();
-  const forest = new Forest(scene, renderer); forest.plantRoadside(props.clear); const grass = new Grass(scene, 1); if (matchMedia('(pointer:coarse)').matches) { grass.reach = .72; grass.tier.value = .72; } const ride = new Ride(+(q.get('s') || .035) * LENGTH); ride.phase = 0; prog('나무를 심는 중', .84); await tick();
+  const terrain = new Terrain(); scene.add(terrain.group); await terrain.build(async (k) => { prog('구례에서 산을 빌려 오는 중', .25 + k * .4); await tick(); });
+  buildRoad(scene); buildWater(scene); prog('이장님께 인사드리는 중', .68); await tick();
+  const props = new Props(scene, atm); prog('나무를 한 그루씩 심는 중, 허리가 조금 아픕니다', .76); await tick();
+  const forest = new Forest(scene, renderer); props.clear.foot = (x, z, r) => { props.side = true; const v = props.clear(x, z, r); props.side = false; return v; }; forest.plantRoadside(props.clear); const grass = new Grass(scene, 1); if (matchMedia('(pointer:coarse)').matches) { grass.reach = .72; grass.tier.value = .72; } const ride = new Ride(+(q.get('s') || .035) * LENGTH); ride.phase = 0; prog('풀벌레에게 자리를 안내하는 중', .84); await tick();
   props.seal(); scene.traverse((o) => { if (!o.isMesh && !o.isGroup && !o.isLine) return; if (o.matrixAutoUpdate) o.updateMatrix(); o.matrixAutoUpdate = false; }); scene.updateMatrixWorld(true); scene.matrixAutoUpdate = false; /* 풍경은 움직이지 않으니 매 프레임 행렬을 다시 곱하지 않는다 */
-  forest.prewarm(ride.x, ride.z); grass.prewarm(ride.x, ride.z); prog('자전거를 꺼내는 중', .94); await tick();
+  forest.prewarm(ride.x, ride.z); grass.prewarm(ride.x, ride.z); prog('타이어에 바람 넣는 중', .94); await tick();
   const bike = new Bike(scene, atm, wantF() ? 'f' : 'm'), farShade = new FarShade(renderer, forest), rig = new CamRig(canvas, 1), snd = new Sound(), fade = $('fade'), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), look = new THREE.Vector3(), w = [0, 0, 0, 0], rv = {};
   /* 화면 해상도는 기기 크기에 맞춰 상한까지 고정하고, 내부 렌더 비율(scale)만 성능에 따라 바꾼다 */
   const phone = matchMedia('(pointer:coarse)').matches, LIM = phone ? { px: 1.75e6, side: 1920, dpr: 3 } : { px: 3.7e6, side: 2560, dpr: 2 }, fixed = q.has('ratio'), S0 = phone ? .66 : devicePixelRatio > 1.3 ? .8 : 1, S1 = phone ? .85 : 1, SMIN = .45;
@@ -44,9 +45,11 @@ async function boot() {
   const inner = () => post.inner(Math.max(2, Math.round(OW * scale)), Math.max(2, Math.round(OH * scale)));
   const resize = () => { W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight; D = devicePixelRatio; const r = fixed || G.fix ? ratio : Math.min(devicePixelRatio, LIM.dpr, Math.sqrt(LIM.px / (W * H)), LIM.side / Math.max(W, H)); ratio = r; OW = Math.max(2, Math.round(W * r)); OH = Math.max(2, Math.round(H * r)); renderer.setPixelRatio(1); renderer.setSize(OW, OH, false); post.size(OW, OH, Math.max(2, Math.round(OW * scale)), Math.max(2, Math.round(OH * scale))); rig.cam.aspect = W / H; rig.cam.updateProjectionMatrix(); dirty = false; };
   const ask = () => { asked = performance.now(); dirty = true; }; addEventListener('resize', ask); /* 실제 변경은 다음 프레임을 그리기 직전에 한다 */
-  const G = { ride, rig, atm, forest, grass, props, scene, renderer, snd, post, bike, LENGTH, frames: 0, cpu: 0, paused: false, maxDt: .25, ground, height, mask, THREE, terrain, farShade }; resize();
+  const G = { ride, rig, atm, forest, grass, props, scene, renderer, snd, post, bike, LENGTH, branches, frames: 0, cpu: 0, paused: false, maxDt: .25, ground, height, mask, THREE, terrain, farShade }; resize();
 
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  /* 갈림길 안내: 직접 달릴 때 입구 앞 130 m부터 */
+  let forkOn = null; const forkAhead = (s) => { if (branchOf(s)) return null; for (const b of branches) { const x = (b.s0 - s + LENGTH) % LENGTH; if (x < 130 || x > LENGTH - 58) return b; } return null; };
   /* HUD */
   const set = (id, t, on) => { const b = $(id); b.lastElementChild.textContent = t; b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', !!on); };
   const paint = () => { set('b-auto', ride.auto ? '자동 운전 켜짐' : '자동 운전 꺼짐', ride.auto); set('b-cam', rig.fp ? '1인칭' : '3인칭', rig.fp); set('b-time', TIMES[atm.key].label); set('b-wx', weatherName(atm.wx, atm.sea)); set('b-sea', SEASONS[atm.sea].label); set('b-mute', snd.muted ? '소리 꺼짐' : '소리', snd.muted); set('b-who', bike.kind === 'f' ? '여성' : '남성'); };
@@ -72,10 +75,10 @@ async function boot() {
     renderer.info.reset(); { const k = 1 - Math.exp(-dt * .8), g = 1 + .3 * w[0] * (atm.key === 'day' ? 1 : .6); G.adapt = G.adapt ? G.adapt + (g - G.adapt) * k : g; atm.exposure *= G.adapt; } post.blurOn = !still; post.render(scene, cam, atm, dt); G.info = { ...post.info, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries }; G.frames++;
     const v = nearRiver(ride.x, ride.z, rv); snd.update(ride, w, atm.key, v ? Math.abs(v.d) : 1e9, atm.wx, U.uWind.value, atm.rain, atm.sea, atm.fall);
     { const g = grade(ride.s) * 100; tilt += (g - tilt) * (1 - Math.exp(-dt * 4)); $('tilt').setAttribute('transform', `rotate(${(-Math.max(-9, Math.min(9, tilt)) * 4).toFixed(1)} 32 32)`); } // 1%를 4도로 과장해 보인다
-    if ((hudT -= dt) <= 0) { hudT = .2; const g = grade(ride.s) * 100; $('kmh').textContent = (ride.v * 3.6).toFixed(0); $('grade').textContent = (Math.abs(g) < .5 ? '0' : (g > 0 ? '+' : '−') + Math.abs(g).toFixed(0)) + '%'; $('dial').setAttribute('aria-label', '경사 ' + $('grade').textContent); $('km').textContent = (ride.dist / 1000).toFixed(2) + ' km'; if (rig.fp) bike.screen(ride.v * 3.6, ride.dist / 1000); }
+    if ((hudT -= dt) <= 0) { hudT = .2; { const n = !ride.auto && forkAhead(ride.s); if (n !== forkOn) { forkOn = n; const e = $('fork'); if (n) e.lastElementChild.textContent = n.name; e.classList.toggle('on', !!n); } } const g = grade(ride.s) * 100; $('kmh').textContent = (ride.v * 3.6).toFixed(0); $('grade').textContent = (Math.abs(g) < .5 ? '0' : (g > 0 ? '+' : '−') + Math.abs(g).toFixed(0)) + '%'; $('dial').setAttribute('aria-label', '경사 ' + $('grade').textContent); $('km').textContent = (ride.dist / 1000).toFixed(2) + ' km'; if (rig.fp) bike.screen(ride.v * 3.6, ride.dist / 1000); }
     if (hintT > 0 && started && (hintT -= dt) <= 0) $('hint').classList.add('off'); G.cpu = G.cpu * .9 + (performance.now() - t0) * .1;
   };
-  G.frame = frameFn; G.jump = (u, o = {}) => { ride.s = u * LENGTH; ride.dist = 0; ride.lat = o.lat ?? Ride.LANE; ride.psi = 0; ride.si = 0; ride.off = 0; ride.steer = 0; ride.lean = 0; ride.v = o.v ?? 6.5; ride.place(); rig.fp = !!o.fp; rig.look.ty = rig.look.yaw = o.yaw || 0; rig.look.tp = rig.look.pitch = o.pitch || 0; rig.look.idle = o.yaw || o.pitch ? -1e9 : 9; rig.snap = true; post.reset = true; if (o.sea && o.sea !== forest.season) season(o.sea); if (o.time || o.wx) atm.set(o.time || atm.key, true, o.wx || atm.wx); ride.auto = o.auto ?? true; paint(); G.adapt = 0; forest.prewarm(ride.x, ride.z); grass.prewarm(ride.x, ride.z); };
+  G.frame = frameFn; G.jump = (u, o = {}) => { ride.s = o.br !== undefined ? branches[o.br].base + u * branches[o.br].len : u * LENGTH; ride.dist = 0; ride.lat = o.lat ?? Ride.LANE; ride.psi = 0; ride.si = 0; ride.off = 0; ride.steer = 0; ride.lean = 0; ride.v = o.v ?? 6.5; ride.place(); rig.fp = !!o.fp; rig.look.ty = rig.look.yaw = o.yaw || 0; rig.look.tp = rig.look.pitch = o.pitch || 0; rig.look.idle = o.yaw || o.pitch ? -1e9 : 9; rig.snap = true; post.reset = true; if (o.sea && o.sea !== forest.season) season(o.sea); if (o.time || o.wx) atm.set(o.time || atm.key, true, o.wx || atm.wx); ride.auto = o.auto ?? true; paint(); G.adapt = 0; forest.prewarm(ride.x, ride.z); grass.prewarm(ride.x, ride.z); };
   G.setRatio = (r) => { ratio = r; scale = 1; G.fix = true; auto = false; resize(); }; G.setScale = (k) => { scale = k; auto = false; inner(); }; G.tune = (ms, sec) => { auto = true; let k = 0; const log = []; for (let t = 0; t < sec;) { const d = ms(scale, G.low) / 1000; tune(d); t += d; if (scale !== k) log.push([+t.toFixed(0), +(k = scale).toFixed(2)]); } auto = false; return log; }; G.res = () => ({ css: [W, H], out: [OW, OH], inner: [post.iw, post.ih], scale: +scale.toFixed(2), auto }); G.section = () => SECTIONS[sectionIndex(ride.s)];
   // 내부 해상도 자동 조절: 2초씩 재서 느리면 내리고, 여유가 이어지면 한 단계 올려 본다. 올려서 느려진 단계는 한동안 다시 시도하지 않는다
   const tn = { t: -2, n: 0, sum: 0, good: 0, wait: 6, from: 0, up: false, idle: 0, hold: 0, gap: 60 };
@@ -94,7 +97,7 @@ async function boot() {
     if (auto && started && document.visibilityState === 'visible') tune(raw); G.ratio = ratio * scale; frameFn(Math.min(raw, G.maxDt), started);
   };
   { const k = q.get('season') || mem.get('sea'); if (SEASONS[k] && k !== 'autumn') { atm.sea = k; season(k); } }
-  paint(); prog('빛을 맞추는 중', .97); await tick(); frameFn(.016, false); await tick(); frameFn(.016, false);
+  paint(); prog('해를 알맞은 높이에 거는 중', .97); await tick(); frameFn(.016, false); prog('다 왔습니다. 헬멧 끈을 조여 주세요', 1); await tick(); frameFn(.016, false);
   snd.prepare(); requestAnimationFrame(loop); setTimeout(() => { if (!started) { bike.make(bike.kind === 'f' ? 'm' : 'f').grp.visible = false; } }, 500); /* 출발 화면에서 다른 라이더도 만들어 둔다 */ $('load').classList.add('off'); const go = () => { if (started) return; started = true; $('start').hidden = true; $('touch').hidden = !coarse; $('hud').hidden = false; canvas.focus(); snd.start().catch(() => {}); }; $('go').onclick = go; $('start').hidden = false; addEventListener('keydown', (e) => { if (!started && e.code === 'Enter') go(); }); if (q.has('auto')) go(); G.start = go; window.__game = G; $('go').focus();
 }
 boot().catch((e) => { console.error(e); prog('불러오지 못했습니다. 새로고침해 주세요', 0); });

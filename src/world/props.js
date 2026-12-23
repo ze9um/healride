@@ -1,7 +1,8 @@
 // 전봇대, 표지판, 버스정류장, 농가, 비닐하우스, 돌담, 다리 구조물
 import * as THREE from 'three';
 import { addLevel, useLods } from '../render/lod.js';
-import { LENGTH, N, STEP, CURV, frame, point, height, ground, mask, paddyAt, nearRiver, onBridge, bridges, sectionWeights, river, RIVER_W, roadY } from './route.js';
+import { curvature, LENGTH, N, STEP, CURV, frame, point, height, ground, mask, paddyAt, nearRiver, onBridge, bridges, sectionWeights, river, RIVER_W, roadY } from './route.js';
+import { branches, nearBranch, nearMain } from './route.js';
 import { hook, U } from '../render/atmosphere.js';
 import { buildRails, railRuns } from './road.js';
 import { T } from '../core/assets.js';
@@ -38,6 +39,7 @@ const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
 const F = (px, w = 700) => `${w} ${px}px ${FONT}`;
 function arrow(g, x, y, s, a) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -s); g.lineTo(s * .55, -s * .35); g.lineTo(s * .19, -s * .35); g.lineTo(s * .19, s); g.lineTo(-s * .19, s); g.lineTo(-s * .19, -s * .35); g.lineTo(-s * .55, -s * .35); g.closePath(); g.fill(); g.restore(); }
 const direction = (rows, no) => canvasTex(768, 416, (g, w, h) => { g.fillStyle = '#f2f3ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#0d6b46'; rr(g, 9, 9, w - 18, h - 18, 20); g.fill(); g.fillStyle = '#f2f3ee'; rows.forEach(([ko, en, km, a], i) => { const y = 112 + i * 192; arrow(g, 82, y, 50, a); g.textAlign = 'left'; g.font = F(80); g.fillText(ko, 168, y - 18); g.font = F(34, 500); g.fillText(en, 170, y + 48); g.textAlign = 'right'; g.font = F(66, 600); g.fillText(km, 722, y - 14); }); g.fillStyle = 'rgba(242,243,238,.55)'; g.fillRect(40, h / 2 - 2, w - 80, 3); g.fillStyle = '#f0c419'; rr(g, 452, 64, 84, 60, 8); g.fill(); g.fillStyle = '#15233f'; g.textAlign = 'center'; g.font = F(38, 800); g.fillText(no, 494, 96); });
+const forkPlate = (t) => canvasTex(512, 156, (g, w, h) => { g.fillStyle = '#f2f3ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b4f9c'; rr(g, 7, 7, w - 14, h - 14, 16); g.fill(); g.fillStyle = '#f2f3ee'; g.font = F(82); g.textAlign = 'center'; g.fillText(t, 224, 82); arrow(g, 446, 78, 34, Math.PI / 4); });
 const speed = (n) => canvasTex(256, 256, (g) => { g.fillStyle = '#c8202a'; g.beginPath(); g.arc(128, 128, 127, 0, 7); g.fill(); g.fillStyle = '#f3f2ec'; g.beginPath(); g.arc(128, 128, 96, 0, 7); g.fill(); g.fillStyle = '#17181a'; g.font = F(118, 800); g.fillText(n, 128, 134); });
 const curveSign = (dir) => canvasTex(256, 228, (g) => { const tri = (k, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(128, 6 + k * 1.9); g.lineTo(250 - k * 1.65, 220 - k); g.lineTo(6 + k * 1.65, 220 - k); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 8; g.strokeStyle = c; g.stroke(); g.fill(); }; tri(4, '#c8202a'); tri(22, '#f2bf1c'); g.save(); if (dir < 0) { g.translate(256, 0); g.scale(-1, 1); } g.strokeStyle = '#17181a'; g.lineWidth = 17; g.lineCap = 'butt'; g.beginPath(); g.moveTo(108, 198); g.lineTo(108, 160); g.quadraticCurveTo(108, 126, 138, 110); g.stroke(); g.fillStyle = '#17181a'; g.beginPath(); g.moveTo(164, 94); g.lineTo(126, 92); g.lineTo(147, 128); g.fill(); g.restore(); });
 const chevron = (dir) => canvasTex(192, 224, (g, w, h) => { g.fillStyle = '#f0bd1b'; g.fillRect(0, 0, w, h); g.fillStyle = '#17181a'; g.save(); if (dir < 0) { g.translate(w, 0); g.scale(-1, 1); } g.beginPath(); g.moveTo(40, 18); g.lineTo(96, 18); g.lineTo(158, 112); g.lineTo(96, 206); g.lineTo(40, 206); g.lineTo(100, 112); g.closePath(); g.fill(); g.restore(); });
@@ -47,6 +49,7 @@ const timetable = () => canvasTex(256, 360, (g, w, h) => { g.fillStyle = '#eceae
 const stoneText = (t) => canvasTex(512, 640, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#22221f'; g.font = F(190, 800); [...t].forEach((c, i) => g.fillText(c, w / 2, 150 + i * 220)); });
 
 /* ---------- 배치 ---------- */
+const NB = {};
 export class Props {
   constructor(scene, atm) {
     this.scene = scene; this.bag = new Bag(); this.gbag = new Bag(); this.foot = []; const r = this.r = rng(4242); this.atm = atm; this.f = {};
@@ -58,7 +61,8 @@ export class Props {
     this.bag.build(scene, this.mat); this.gbag.build(scene, this.glass);
   }
   lamp(c) { return hook(new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: .16 }), null, 'lamp'); }
-  clear = (x, z, r) => { for (const f of this.foot) { const dx = f[0] - x, dz = f[1] - z, q = f[2] + r; if (dx * dx + dz * dz < q * q) return true; } return false; };
+  /* 맞은편 길 위도 빈자리가 아니다. side: 샛길을 꾸미는 중 */
+  side = false; clear = (x, z, r) => { const o = (this.side ? nearMain : nearBranch)(x, z, NB); if (o && Math.abs(o.lat) < 4.4 + r) return true; for (const f of this.foot) { const dx = f[0] - x, dz = f[1] - z, q = f[2] + r; if (dx * dx + dz * dz < q * q) return true; } return false; };
   inst(geo, mat, mats, chunk = 200) { for (let i = 0; i < mats.length; i += chunk) { const s = mats.slice(i, i + chunk), m = new THREE.InstancedMesh(geo, mat, s.length); s.forEach((x, k) => m.setMatrixAt(k, x)); m.computeBoundingSphere(); if (geo.userData.lv) useLods(m, (c) => (c.position.distanceTo(m.boundingSphere.center) - m.boundingSphere.radius > 45 ? 1 : 0), 1); m.castShadow = m.receiveShadow = true; this.scene.add(m); } }
   /** 거리 한계를 정한다. 그 거리에서는 돌이나 표지판이 1~2픽셀이라 사라져도 티가 나지 않는다 */
   seal() { this.far = []; this.last = V(1e9, 0, 0); this.scene.traverse((m) => { if (!m.isMesh || !m.frustumCulled) return; const inst = m.isInstancedMesh, sign = m.geometry === this.signGeo; if (!inst && !sign && m.material !== this.mat && m.material !== this.glass) return; m.updateMatrixWorld(); const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const s = (inst ? m.boundingSphere : g.boundingSphere).clone().applyMatrix4(m.matrixWorld); this.far.push({ m, s, d: (inst ? 380 : sign ? 600 : 1500) + s.radius }); }); }
@@ -132,17 +136,29 @@ export class Props {
       prev = { s, top }; tops.push(s); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const m = hook(new THREE.LineBasicMaterial({ color: 0x1b1c1e, transparent: true, opacity: .62 }), null, 'wire'); const l = new THREE.LineSegments(g, m); this.scene.add(l);
   }
+  /* 샛길: 갈림목의 시선유도표지, 굽은 길 표지, 길가 돌담 */
+  fork(one, cs, ch, sp3) {
+    for (const b of branches) {
+      let g = b.base; while (g < b.base + 140) { const p = point(g, 0), m = nearMain(p.x, p.z, NB); if (m && m.lat > 10.4) break; g += 1; } this.side = true;
+      const p = point(g, -5.2), L = new Local(this.bag, p.x, ground(p.x, p.z), p.z, p.yaw + .1); L.x = p.x; L.z = p.z; this.foot.push([p.x, p.z, 1.2]); L.cyl('#9aa1a4', 0, .9, 0, .045, 2.4); L.box('#8d9497', 0, 1.75, -.03, 1.46, .42, .03); this.hang(L, this.signMesh(forkPlate(b.name), 1.5, .46), 0, 1.75, .0); // 갈림목 이름판
+      const seen = []; for (let s = b.base + 120; s < b.end - 90; s += 4) { const c = curvature(s); if (Math.abs(c) < .0085) continue; const d = Math.sign(c), q = seen[seen.length - 1]; if (!q || s - q[1] > 40 || q[2] !== d) seen.push([s, s, d]); else q[1] = s; }
+      for (const [a, e, d] of seen) { if (e - a < 14) continue; one(a - 50, 5.4, 1, cs[d > 0 ? 0 : 1], .95, .85, 2.3, .5); for (let s = a - 4; s < e + 8; s += 13) one(s, -d * (this.runs.some(([q, x, y]) => q === -d && s > x - 2 && s < y + 2) ? 5.3 : 5), 1, ch[d > 0 ? 0 : 1], .42, .5, 1.25, 0); }
+      one(b.base + 150, 5.35, 1, sp3, .72, .72, 2.35, .5);
+    }
+    this.side = false;
+  }
   signs() {
     const post = (L, x, h, y0 = 0) => L.cyl('#9aa1a4', x, h / 2 + y0 - .3, 0, .038, h + .6), cs = [curveSign(1), curveSign(-1)], ch = [chevron(1), chevron(-1)], sp = speed('50'), sp3 = speed('30');
     const railAt = (s, side) => this.runs.some(([q, a, b]) => q === side && s > a - 2 && s < b + 2);
-    for (const [u, rows, no] of [[.255, [['들말', 'Deulmal', '1 km', 0], ['솔재', 'Soljae', '4 km', 0]], '731'], [.48, [['물안리', 'Muranni', '2 km', 0], ['솔재', 'Soljae', '3 km', 0]], '731'], [.772, [['솔재마을', 'Soljae', '1 km', 0], ['읍내', 'Eumnae', '12 km', Math.PI / 2]], '731'], [.955, [['솔고개', 'Solgogae', '1 km', 0], ['들말', 'Deulmal', '3 km', 0]], '731'], [.12, [['솔고개', 'Solgogae', '0.6 km', 0], ['들말', 'Deulmal', '2 km', 0]], '731']]) { let s = u * LENGTH; while (onBridge(s, 14)) s += 8; const L = this.at(s, 6.7), b = roadY(s) - L.y; this.foot.push([L.x, L.z, 2.6]); for (const x of [-.95, .95]) L.cyl('#9aa1a4', x, 1.6 + b, 0, .055, 5.2); L.box('#8b9295', 0, 3.25 + b, .02, 3.0, 1.62, .04); for (const h of [2.8, 3.7]) L.box('#7f8689', 0, h + b, -.02, 2.7, .07, .05); this.hang(L, this.signMesh(direction(rows, no), 3.0, 1.62), 0, 3.25 + b, .06); }
+    for (const [u, rows, no] of [[.255, [['들말', 'Deulmal', '1 km', 0], ['솔재', 'Soljae', '4 km', 0]], '731'], [.48, [['물안리', 'Muranni', '2 km', 0], ['솔재', 'Soljae', '3 km', 0]], '731'], [.772, [['솔재마을', 'Soljae', '1 km', 0], ['읍내', 'Eumnae', '12 km', Math.PI / 2]], '731'], [.955, [['솔고개', 'Solgogae', '1 km', 0], ['들말', 'Deulmal', '3 km', 0]], '731'], [.12, [['솔고개', 'Solgogae', '0.6 km', 0], ['들말', 'Deulmal', '2 km', 0]], '731'], ...branches.map((b, i) => [(b.s0 - 95) / LENGTH, [[i ? '솔고개' : '들말', i ? 'Solgogae' : 'Deulmal', i ? '2 km' : '3 km', 0], [b.name, b.eng, (b.len / 1000).toFixed(1) + ' km', Math.PI / 4]], '731'])]) { let s = u * LENGTH; while (onBridge(s, 14)) s += 8; const L = this.at(s, 6.7), b = roadY(s) - L.y; this.foot.push([L.x, L.z, 2.6]); for (const x of [-.95, .95]) L.cyl('#9aa1a4', x, 1.6 + b, 0, .055, 5.2); L.box('#8b9295', 0, 3.25 + b, .02, 3.0, 1.62, .04); for (const h of [2.8, 3.7]) L.box('#7f8689', 0, h + b, -.02, 2.7, .07, .05); this.hang(L, this.signMesh(direction(rows, no), 3.0, 1.62), 0, 3.25 + b, .06); }
     const one = (s, lat, face, tex, w, h, y, cut) => { const L = this.at(s, lat, face); if (this.clear(L.x, L.z, .3)) return; post(L, 0, y + h / 2); this.hang(L, this.signMesh(tex, w, h, cut), 0, y, .055); this.hang(L, new THREE.Mesh(this.signGeo, this.backMat ||= hook(new THREE.MeshLambertMaterial({ color: 0x8d9497, side: THREE.BackSide }), null, 'back')), 0, y, .052); const bk = this.scene.children[this.scene.children.length - 1]; bk.scale.set(w * .62, h * .55, 1); this.foot.push([L.x, L.z, .7]); };
     for (const u of [.02, .3, .43, .57, .7, .84]) { one(u * LENGTH, 5.35, 1, u > .8 ? sp3 : sp, .72, .72, 2.35, .5); one((u + .03) * LENGTH, -5.35, -1, sp, .72, .72, 2.35, .5); }
     const seen = []; for (let i = 0; i < N; i += 4) { const c = CURV[i], s = i * STEP; if (Math.abs(c) < .0105 || onBridge(s, 12)) continue; const dir = Math.sign(c), last = seen[seen.length - 1]; if (!last || s - last[1] > 40 || last[2] !== dir) { seen.push([s, s, dir]); } else last[1] = s; }
     for (const [a, b, dir] of seen) { if (b - a < 14) continue; one(a - 58, 5.4, 1, cs[dir > 0 ? 0 : 1], .95, .85, 2.3, .5); const side = -dir; for (let s = a - 4; s < b + 8; s += 13) one(s, side * (railAt(s, side) ? 5.3 : 5.0), 1, ch[dir > 0 ? 0 : 1], .42, .5, 1.25, 0); }
     // 시선유도봉
-    const pst = [], ref = [], q = new THREE.Quaternion(); for (let s = 20; s < LENGTH; s += 38) for (const side of [-1, 1]) { if (railAt(s, side) || onBridge(s, 8)) continue; const p = point(s, side * 4.55); if (this.clear(p.x, p.z, .5)) continue; const y = roadY(s) - .15; q.setFromAxisAngle(UP, p.yaw); pst.push(new THREE.Matrix4().compose(V(p.x, y + .38, p.z), q, V(1, 1, 1))); ref.push(new THREE.Matrix4().compose(V(p.x, y + .76, p.z), q, V(1, 1, 1))); }
+    const pst = [], ref = [], q = new THREE.Quaternion(), all = []; for (let s = 20; s < LENGTH; s += 38) all.push(s); for (const b of branches) for (let s = b.base + 30; s < b.end - 20; s += 38) all.push(s); for (const s of all) for (const side of [-1, 1]) { this.side = s > LENGTH; if (railAt(s, side) || onBridge(s, 8)) continue; const p = point(s, side * 4.55); if (this.clear(p.x, p.z, .5)) continue; const y = roadY(s) - .15; q.setFromAxisAngle(UP, p.yaw); pst.push(new THREE.Matrix4().compose(V(p.x, y + .38, p.z), q, V(1, 1, 1))); ref.push(new THREE.Matrix4().compose(V(p.x, y + .76, p.z), q, V(1, 1, 1))); }
     this.inst(new THREE.CylinderGeometry(.036, .036, .9, 8), hook(new THREE.MeshLambertMaterial({ color: 0xc9ccc9 }), null, 'dl'), pst, 40); const cg = new THREE.CylinderGeometry(.055, .055, .03, 14); cg.rotateX(Math.PI / 2); this.inst(cg, this.lamp('#f3a02c'), ref, 40);
+    this.fork(one, cs, ch, sp3);
     // 도로반사경
     for (const u of [.066, .18, .81, .9]) { const L = this.at(u * LENGTH, -5.7, -1); if (this.clear(L.x, L.z, 1)) continue; L.cyl('#d9742a', 0, 1.3, 0, .05, 3.2); const disc = new THREE.CylinderGeometry(.45, .45, .05, 28); disc.rotateX(Math.PI / 2); L.put(disc, '#d9742a', 0, 2.75, .02); const dome = new THREE.SphereGeometry(1.3, 28, 10, 0, 6.29, 0, .32); dome.rotateX(Math.PI / 2); L.put(dome, [.5, .54, .57], 0, 2.75, -1.19, 0, 0, 0, 1, 1, 1, this.gbag); this.foot.push([L.x, L.z, 1]); }
     // 마을 표지석

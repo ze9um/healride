@@ -25,8 +25,10 @@ for (let i = 1; i <= FN; i++) { const p = raw(i / FN); acc += Math.hypot(p[0] - 
 export const LENGTH = acc;
 export const N = Math.round(LENGTH / DS);
 export const STEP = LENGTH / N;
-export const PX = new Float64Array(N), PZ = new Float64Array(N), PY = new Float64Array(N);
-export const TX = new Float64Array(N), TZ = new Float64Array(N), CURV = new Float64Array(N), GRADE = new Float64Array(N);
+/* 앞쪽 N칸은 순환 코스, 그 뒤는 샛길. 샛길의 s는 BR_BASE부터 시작해 순환 코스의 s와 겹치지 않는다 */
+const BR_BASE = 20000, ROOM = N + 2400, arr = () => new Float64Array(ROOM);
+export const PX = arr(), PZ = arr(), PY = arr(), TX = arr(), TZ = arr(), CURV = arr(), GRADE = arr();
+export const branches = []; // {name, s0, s1, base, end, off, n, step, keys}
 {
   let j = 0;
   for (let i = 0; i < N; i++) {
@@ -54,8 +56,11 @@ export const TX = new Float64Array(N), TZ = new Float64Array(N), CURV = new Floa
     const a = (i - 2 + N) % N, b = (i + 2) % N; CURV[i] = (TX[a] * TZ[b] - TZ[a] * TX[b]) / (4 * STEP);
   }
 }
-const wrapS = (s) => ((s % LENGTH) + LENGTH) % LENGTH;
-const at = (A, s) => { const f = wrapS(s) / STEP, i = Math.floor(f) % N, t = f - Math.floor(f); return A[i] + (A[(i + 1) % N] - A[i]) * t; };
+const loop = (s) => ((s % LENGTH) + LENGTH) % LENGTH, branchOf = (s) => (s < BR_BASE * .5 ? null : branches[Math.round(s / BR_BASE) - 1]);
+/* 샛길 끝을 지나면 순환 코스로, 샛길 앞을 돌아보면 갈림목 앞으로 이어진다 */
+const wrapS = (s) => { const b = branchOf(s); return !b ? loop(s) : s < b.base ? loop(b.s0 + s - b.base) : s >= b.end ? loop(b.s1 + s - b.end) : s; };
+const at = (A, s) => { s = wrapS(s); const b = branchOf(s), f = b ? (s - b.base) / b.step : s / STEP, k = Math.floor(f), t = f - k, i = b ? b.off + Math.min(k, b.n - 1) : k % N, j = b ? b.off + Math.min(k + 1, b.n - 1) : (k + 1) % N; return A[i] + (A[j] - A[i]) * t; };
+export { branchOf };
 export { wrapS };
 export const roadY = (s) => at(PY, s), grade = (s) => at(GRADE, s), curvature = (s) => at(CURV, s);
 export function frame(s, o = {}) { // 위치, 접선, 오른쪽 벡터
@@ -66,13 +71,14 @@ export function point(s, lat, o = {}) { frame(s, o); o.x += o.rx * lat; o.z += o
 
 /* ---------- 구간 가중치 ---------- */
 export function sectionWeights(s, out = [0, 0, 0, 0]) {
+  const b = branchOf(s = wrapS(s)); if (b) { const t = (s - b.base) / (b.end - b.base); let k = 0; while (k < b.keys.length - 2 && b.keys[k + 1][0] < t) k++; const [t0, w0] = b.keys[k], [t1, w1] = b.keys[k + 1], q = smooth(t0, t1, t); for (let i = 0; i < 4; i++) out[i] = lerp(w0[i], w1[i], q); return out; }
   const u = wrapS(s) / LENGTH, w = 0.018;
   for (let k = 0; k < 4; k++) {
     let d = Math.abs(u - (k * .25 + .125)); d = Math.min(d, 1 - d); out[k] = 1 - smooth(.125 - w, .125 + w, d);
   }
   const t = out[0] + out[1] + out[2] + out[3]; for (let k = 0; k < 4; k++) out[k] /= t; return out;
 }
-export const sectionIndex = (s) => Math.floor(wrapS(s) / LENGTH * 4) % 4;
+export const sectionIndex = (s) => { const w = sectionWeights(s); return w.indexOf(Math.max(...w)); };
 
 /* ---------- 하천 ---------- */
 export const RIVER_W = 10.5; // 수면 반폭
@@ -112,12 +118,51 @@ function raster(xs, zs, n, R) {
 const roadIdx = raster((i) => PX[i], (i) => PZ[i], N, 72);
 const rivIdx = raster((i) => river[i].x, (i) => river[i].z, river.length, 84);
 const lookup = (A, x, z) => { const cx = Math.floor((x + HALF) / CELL), cz = Math.floor((z + HALF) / CELL); return cx < 0 || cz < 0 || cx >= GN || cz >= GN ? -1 : A[cz * GN + cx]; };
-export function nearRoad(x, z, o) { // {s, lat} 또는 null (약 70 m 이내)
+export function nearMain(x, z, o) { // {s, lat, y} 또는 null (약 70 m 이내)
   let i = lookup(roadIdx, x, z); if (i < 0) return null;
   for (let it = 0; it < 2; it++) { const ds = (x - PX[i]) * TX[i] + (z - PZ[i]) * TZ[i], k = Math.round(ds / STEP); if (!k) break; i = (i + k + N) % N; }
   const dx = x - PX[i], dz = z - PZ[i], ds = dx * TX[i] + dz * TZ[i];
-  o.lat = dx * -TZ[i] + dz * TX[i]; o.s = wrapS(i * STEP + ds); o.y = PY[i] + GRADE[i] * ds; return o;
+  o.lat = dx * -TZ[i] + dz * TX[i]; o.s = loop(i * STEP + ds); o.y = PY[i] + GRADE[i] * ds; return o;
 }
+
+/* ---------- 갈림길 ---------- */
+// 순환 코스의 오른쪽(안쪽)으로 완만하게 갈라져 나갔다가 같은 쪽에서 다시 합쳐진다.
+// 갈라지는 곳과 합쳐지는 곳은 중심선이 접하므로 좌표를 갈아타도 자전거가 튀지 않는다.
+const FORK_R = 240, FORK_X = 104; // 벌어지는 반지름, 순환 코스를 기준으로 그리는 길이
+function calm(u) { let best = 1e9, s = u * LENGTH; for (let d = -140; d <= 140; d += 10) { let k = 0; for (let e = -30; e < 120; e += 8) k = Math.max(k, Math.abs(curvature(u * LENGTH + d + e))); if (k < best - 1e-5) { best = k; s = u * LENGTH + d; } } return loop(s); }
+function addBranch({ name, eng, u0, u1, k, ys, keys }) {
+  const s0 = calm(u0), s1 = loop(calm(u1) + 90), P = []; // s0에서 갈라져 s1에서 합쳐진다
+  for (let x = 0; x <= FORK_X; x += 4) { const p = point(s0 + x, x * x / (2 * FORK_R)); P.push([p.x, p.z]); }
+  const a = s0 / LENGTH, b = s1 / LENGTH + (s1 < s0 ? 1 : 0), A = a + 340 / LENGTH, B = b - 340 / LENGTH, m = 9;
+  for (let i = 0; i <= m; i++) { const t = i / m, q = raw((A + (B - A) * t) % 1), f = k(t); P.push([q[0] * f, q[1] * f]); }
+  for (let x = FORK_X; x >= 0; x -= 4) { const p = point(s1 - x, x * x / (2 * FORK_R)); P.push([p.x, p.z]); }
+  // 구심 캣멀롬 → 등간격 → 양 끝을 뺀 가운데만 평활
+  const D = [], T = [0]; for (let i = 1; i < P.length; i++) T.push(T[i - 1] + Math.sqrt(Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])));
+  for (let i = 0; i < P.length - 1; i++) { const g = (j) => P[clamp(j, 0, P.length - 1)], tt = (j) => (j < 0 ? T[0] - (T[1] - T[0]) : j >= P.length ? T[P.length - 1] + T[P.length - 1] - T[P.length - 2] : T[j]), e = (j) => (j < 0 ? [2 * P[0][0] - P[1][0], 2 * P[0][1] - P[1][1]] : j >= P.length ? [2 * g(j)[0] - P[P.length - 2][0], 2 * g(j)[1] - P[P.length - 2][1]] : P[j]), c = [-1, 0, 1, 2].map((o) => e(i + o)), h = [-1, 0, 1, 2].map((o) => tt(i + o)), n = Math.max(4, Math.ceil(Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) / .5));
+    for (let q = 0; q < n; q++) { const t = lerp(h[1], h[2], q / n), L = (p0, p1, t0, t1) => [0, 1].map((d) => p0[d] + (p1[d] - p0[d]) * (t - t0) / (t1 - t0)), a1 = L(c[0], c[1], h[0], h[1]), a2 = L(c[1], c[2], h[1], h[2]), a3 = L(c[2], c[3], h[2], h[3]), b1 = L(a1, a2, h[0], h[2]), b2 = L(a2, a3, h[1], h[3]); D.push(L(b1, b2, h[1], h[2])); } }
+  D.push(P[P.length - 1]); const even = (Q) => { const C = [0]; for (let i = 1; i < Q.length; i++) C.push(C[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1])); const L = C[C.length - 1], n = Math.round(L / DS) + 1, o = []; let j = 0; for (let i = 0; i < n; i++) { const w = L * i / (n - 1); while (j < Q.length - 2 && C[j + 1] < w) j++; const t = (w - C[j]) / (C[j + 1] - C[j]); o.push([lerp(Q[j][0], Q[j + 1][0], t), lerp(Q[j][1], Q[j + 1][1], t)]); } return [o, L]; };
+  let [Q, L] = even(D); for (let pass = 0; pass < 130; pass++) Q = Q.map((p, i) => { const e = Math.min(i, Q.length - 1 - i) * DS, w = smooth(50, 112, e) * .5; return !w ? p : [0, 1].map((d) => p[d] + w * (.5 * (Q[Math.max(0, i - 3)][d] + Q[Math.min(Q.length - 1, i + 3)][d]) - p[d])); }); [Q, L] = even(Q);
+  const n = Q.length, off = branches.reduce((v, q) => q.off + q.n, N), base = BR_BASE * (branches.length + 1), step = L / (n - 1); if (off + n > ROOM) throw new Error('샛길이 너무 깁니다');
+  const o = {}, yb = new Float64Array(n), w = new Float64Array(n); let Y = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const t = i / (n - 1); let j = 0; while (j < ys.length - 2 && ys[j + 1][0] < t) j++; const y0 = ys[j][1] ?? roadY(j ? s1 : s0), y1 = ys[j + 1][1] ?? roadY(s1); Y[i] = lerp(y0, y1, smooth(ys[j][0], ys[j + 1][0], t)) + .5 * Math.sin(t * 40); const e = i < n / 2 ? i * step : (n - 1 - i) * step, r = e < 220 ? nearMain(Q[i][0], Q[i][1], o) : null; w[i] = r ? 1 - smooth(9, 46, Math.abs(r.lat)) : 0; yb[i] = r ? r.y : 0; }
+  for (let pass = 0; pass < 4; pass++) { for (let i = 0; i < n; i++) Y[i] = lerp(Y[i], yb[i], w[i]); const S = Y.slice(), R = 14; for (let i = 0; i < n; i++) { let v = 0, c = 0; for (let d = -R; d <= R; d++) { v += S[clamp(i + d, 0, n - 1)]; c++; } Y[i] = v / c; } } // 갈림목에서는 순환 코스와 같은 높이
+  for (let i = 0; i < n; i++) { const e = 1 - smooth(9, 16, w[i] > 0 ? Math.abs(nearMain(Q[i][0], Q[i][1], o).lat) : 99); PX[off + i] = Q[i][0]; PZ[off + i] = Q[i][1]; PY[off + i] = lerp(Y[i], yb[i], e); }
+  for (let i = 0; i < n; i++) { const p = off + Math.max(0, i - 1), q = off + Math.min(n - 1, i + 1), dx = PX[q] - PX[p], dz = PZ[q] - PZ[p], l = Math.hypot(dx, dz); TX[off + i] = dx / l; TZ[off + i] = dz / l; GRADE[off + i] = (PY[q] - PY[p]) / l; }
+  for (const [i, s] of [[off, s0], [off + n - 1, s1]]) { frame(s, o); TX[i] = o.tx; TZ[i] = o.tz; GRADE[i] = o.grade; }
+  for (let i = 0; i < n; i++) { const p = off + Math.max(0, i - 2), q = off + Math.min(n - 1, i + 2); CURV[off + i] = (TX[p] * TZ[q] - TZ[p] * TX[q]) / ((q - p) * step); }
+  const w0 = sectionWeights(s0), w1 = sectionWeights(s1); branches.push({ name, eng, s0, s1, base, end: base + L, off, n, step, len: L, keys: [[0, w0], ...keys, [1, w1]] });
+}
+addBranch({ name: '옛고개길', eng: 'Yetgogae-gil', u0: .165, u1: .425, k: (t) => .87 - .22 * Math.sin(Math.PI * t) + .026 * Math.sin(t * 15), ys: [[0, null], [.10, 52], [.38, 64], [.93, 23], [1, null]], keys: [[.08, [1, 0, 0, 0]], [.50, [1, 0, 0, 0]], [.68, [0, 1, 0, 0]], [.92, [0, 1, 0, 0]]] });
+addBranch({ name: '가로수길', eng: 'Garosu-gil', u0: .845, u1: .062, k: (t) => .87 - .21 * Math.sin(Math.PI * t) + .012 * Math.sin(t * 9 + 1), ys: [[0, null], [.12, 21], [.35, 24], [.62, 18.5], [.90, 25], [1, null]], keys: [[.14, [0, 1, 0, 0]], [.80, [0, 1, 0, 0]], [.93, [1, 0, 0, 0]]] });
+const brEnd = branches[branches.length - 1].off + branches[branches.length - 1].n - N, brIdx = raster((i) => PX[N + i], (i) => PZ[N + i], brEnd, 72);
+export function nearBranch(x, z, o) {
+  let i = lookup(brIdx, x, z); if (i < 0) return null; i += N; let b = branches[0]; for (const q of branches) if (i >= q.off) b = q; const lo = b.off, hi = b.off + b.n - 1;
+  for (let it = 0; it < 2; it++) { const ds = (x - PX[i]) * TX[i] + (z - PZ[i]) * TZ[i], k = Math.round(ds / b.step); if (!k) break; i = clamp(i + k, lo, hi); }
+  const dx = x - PX[i], dz = z - PZ[i], ds = dx * TX[i] + dz * TZ[i]; if ((i === lo && ds < -1.5) || (i === hi && ds > 1.5)) return null; // 끝을 지난 곳은 순환 코스가 맡는다
+  o.lat = dx * -TZ[i] + dz * TX[i]; o.s = clamp(b.base + (i - lo) * b.step + ds, b.base, b.end - 1e-3); o.y = PY[i] + GRADE[i] * ds; o.b = b; return o;
+}
+const _nb = {};
+export function nearRoad(x, z, o) { const a = nearMain(x, z, o), b = nearBranch(x, z, _nb); if (b && (!a || Math.abs(b.lat) < Math.abs(a.lat))) { o.lat = b.lat; o.s = b.s; o.y = b.y; return o; } return a; }
 export function nearRiver(x, z, o) {
   const i = lookup(rivIdx, x, z); if (i < 0) return null;
   const p = river[i], dx = x - p.x, dz = z - p.z; let d = dx * -p.tz + dz * p.tx;
@@ -127,14 +172,17 @@ export function nearRiver(x, z, o) {
 
 /* ---------- 넓은 영역 필드 (16 m 격자): 기준 표고, 도로까지 부호 거리, 구간 가중치 ---------- */
 const M = 200, bx = [], bz = [], by = [], bw = [], btx = [], btz = [], BS = LENGTH / M;
+const bAll = (s) => { const f = frame(s); bx.push(f.x); bz.push(f.z); by.push(f.y); btx.push(f.tx); btz.push(f.tz); bw.push(sectionWeights(s, [0, 0, 0, 0])); };
 for (let i = 0; i < M; i++) { const f = frame(i * BS); bx.push(f.x); bz.push(f.z); by.push(f.y); btx.push(f.tx); btz.push(f.tz); bw.push(sectionWeights(i * BS, [0, 0, 0, 0])); }
+for (const b of branches) for (let s = b.base + 60; s < b.end - 60; s += BS) bAll(s);
+const MA = bx.length;
 function brute(x, z, o) {
-  let W = 0, E = 0, w0 = 0, w1 = 0, w2 = 0, w3 = 0, best = 1e18, bi = 0;
-  for (let i = 0; i < M; i++) {
-    const dx = x - bx[i], dz = z - bz[i], d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bi = i; }
+  let W = 0, E = 0, w0 = 0, w1 = 0, w2 = 0, w3 = 0, best = 1e18, bi = 0, bm = 1e18, mi = 0; // 부호(안쪽·바깥쪽)는 순환 코스만 보고 정한다
+  for (let i = 0; i < MA; i++) {
+    const dx = x - bx[i], dz = z - bz[i], d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bi = i; } if (i < M && d2 < bm) { bm = d2; mi = i; }
     const q = 1 / (d2 + 1200), w = q * q; W += w; E += w * by[i]; const b = bw[i]; w0 += w * b[0]; w1 += w * b[1]; w2 += w * b[2]; w3 += w * b[3];
   }
-  const dx = x - bx[bi], dz = z - bz[bi], ds = dx * btx[bi] + dz * btz[bi], sg = dx * -btz[bi] + dz * btx[bi] > 0 ? 1 : -1;
+  const dx = x - bx[bi], dz = z - bz[bi], ds = dx * btx[bi] + dz * btz[bi], sg = (x - bx[mi]) * -btz[mi] + (z - bz[mi]) * btx[mi] > 0 ? 1 : -1;
   o.e = E / W; o.d = sg * Math.sqrt(Math.max(0, best - Math.min(ds * ds, BS * BS * .25))); o.w0 = w0 / W; o.w1 = w1 / W; o.w2 = w2 / W; o.w3 = w3 / W; return o;
 }
 const FC = 16, FNN = WORLD / FC + 1, FA = new Float32Array(FNN * FNN * 6);
@@ -166,7 +214,7 @@ export function paddyAt(x, z, o) {
 }
 
 /* ---------- 지형 높이 ---------- */
-const F_ = {}, R_ = {}, V_ = {}, D_ = {};
+const F_ = {}, R_ = {}, B_ = {}, V_ = {}, D_ = {};
 const HP = [ // [왼쪽 시작거리, 오른쪽 시작거리, 높이, 폭]
   [9, 9, 130, 300], [200, 200, 250, 420], [12, 104, 200, 340], [105, 105, 190, 400]];
 export const mask = { forest: 0, paddy: 0, rock: 0, gravel: 0, road: 1e9, river: 1e9, lat: 0, s: 0, wy: 0 };
@@ -176,9 +224,10 @@ export async function loadDem(url) { const im = new Image(); im.src = url; await
 export function dem(x, z) { // 3차 B-스플라인으로 이어 격자 각이 보이지 않게 한다
   const n = DM.n; if (!n) return 0; const u = clamp((x / DM.half + 1) * .5) * (n - 1), v = clamp((z / DM.half + 1) * .5) * (n - 1), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, W = (t) => [(1 - t) ** 3 / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6], wx = W(a), wz = W(b); let h = 0;
   for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) h += wx[p] * wz[q] * DM.H[Math.min(n - 1, Math.max(0, j + q - 1)) * n + Math.min(n - 1, Math.max(0, i + p - 1))]; return Math.max(0, h - DM.floor); }
+const NR = { a: 1e9, b: 1e9 };
 export function height(x, z) {
-  const f = field(x, z, F_), r = nearRoad(x, z, R_), v = nearRiver(x, z, V_);
-  const lat = r ? r.lat : f.d, d = Math.abs(lat), ws = [f.w0, f.w1, f.w2, f.w3];
+  const f = field(x, z, F_), r1 = nearMain(x, z, R_), r2 = nearBranch(x, z, B_), v = nearRiver(x, z, V_);
+  const d1 = r1 ? Math.abs(r1.lat) : 1e9, d2 = r2 ? Math.abs(r2.lat) : 1e9, r = d2 < d1 ? r2 : r1, d = r ? Math.min(d1, d2) : Math.abs(f.d), lat = r === r1 && r1 ? r1.lat : (r1 ? r1.lat : f.d) < 0 ? -d : d, both = r1 && r2, ws = [f.w0, f.w1, f.w2, f.w3]; NR.a = d1; NR.b = d2;
   const wx = snoise(x * .0011 + 3, z * .0011) * 130, wz = snoise(x * .0011, z * .0011 + 7) * 130;
   const rg = ridged((x + wx) * .00082 + 5, (z + wz) * .00082 + 2, 5);
   const jitter = snoise(x * .012, z * .012) * 10; let hills = 0, fm = 0;
@@ -201,9 +250,10 @@ export function height(x, z) {
     if (ad > W + bar + 1 && ad < W + bar + 9 && f.w2 > .5) forest *= .2;
   } else mask.river = 1e9;
   if (r) {
-    const base = r.y - .3, bridge = bridgeAt(r.s);
+    let ry = r.y; if (both) { const q1 = 1 / (d1 * d1 + .5) ** 2, q2 = 1 / (d2 * d2 + .5) ** 2; ry = (r1.y * q1 + r2.y * q2) / (q1 + q2); }
+    const base = ry - .3, bridge = bridgeAt(r.s);
     const w = 7 + 9 * (1 - f.w0) , t = smooth(5.6, 5.6 + w, d); let nr = lerp(base, h, t);
-    if (d < 5) nr = r.y - .95; else if (d < 5.6) nr = Math.min(nr, base);
+    if (d < 5) nr = r.y - .95; else if (d < 5.6) nr = Math.min(nr, base); if (both) { const o = r === r1 ? r2 : r1, e = Math.max(d1, d2); if (e < 5) nr = Math.min(nr, o.y - .95); else if (e < 5.6) nr = Math.min(nr, o.y - .3); }
     if (bridge > 0) h = Math.min(lerp(nr, Math.min(h, r.y - 1.6), bridge), nr); else h = nr;
     if (d < 7) { forest = 0; paddy = 0; }
     mask.s = r.s;
@@ -221,4 +271,7 @@ export function bridgeAt(s) { for (const [a, b] of bridges) if (s > a - 4 && s <
 export const onBridge = (s, m = 0) => bridges.some(([a, b]) => s > a - m && s < b + m);
 /* 도로 띠의 노견 높이 (지형보다 위에 있을 때 식생이 앉을 면) */
 export function stripDrop(d) { return d < 3.62 ? -.018 * d : d < 4.3 ? lerp(-.065, -.12, (d - 3.62) / .68) : d < 5.6 ? lerp(-.12, -.29, (d - 4.3) / 1.3) : lerp(-.29, -1.1, (d - 5.6) / 1.6); }
-export function ground(x, z) { const h = height(x, z); if (mask.road < 7.2) { const y = R_.y + stripDrop(mask.road); return Math.max(h, y); } return h; }
+export function ground(x, z) { let h = height(x, z); if (NR.a < 7.2) h = Math.max(h, R_.y + stripDrop(NR.a)); if (NR.b < 7.2) h = Math.max(h, B_.y + stripDrop(NR.b)); return h; }
+/* 포장면 높이: 갈림목에서는 순환 코스의 면을 그대로 쓰고 바깥쪽으로 갈수록 샛길의 면으로 넘어간다 */
+const _s1 = {}, _s2 = {};
+export function surface(x, z) { const a = nearMain(x, z, _s1), b = nearBranch(x, z, _s2), la = a ? Math.abs(a.lat) : 1e9; if (a && (la <= ROAD_HALF || !b || Math.abs(b.lat) > la)) return a.y + stripDrop(la); const own = b.y + stripDrop(Math.abs(b.lat)); return la < 9 ? lerp(a.y + stripDrop(ROAD_HALF), own, smooth(ROAD_HALF, 9, la)) : own; }

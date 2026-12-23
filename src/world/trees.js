@@ -1,6 +1,6 @@
 // 절차적 나무: 근거리 메시(2단계) + 원거리 임포스터(알베도/노멀 아틀라스)
 import * as THREE from 'three';
-import { height, mask, ground, WORLD, LENGTH, point, sectionWeights, onBridge, nearRoad, nearRiver } from './route.js';
+import { height, mask, ground, WORLD, LENGTH, point, branches, nearMain, sectionWeights, onBridge, nearRoad, nearRiver } from './route.js';
 import { hook, U, SKY_GLSL, WIND_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { addIndex, useLods } from '../render/lod.js';
@@ -15,7 +15,7 @@ const SP = [
   { n: 'sapling', H: 6, r: .085, start: .2, n1: 11, len: (t) => 2.1 * Math.sin(Math.PI * (.25 + .65 * t)) + .2, up: .5, n2: 3, bark: 'oak', leaf: 'oak', size: 1.35, per: 2, wob: .2, tint: [.98, .90, .68], barkTint: [.8, .78, .7] },
   { n: 'maple', H: 7.2, r: .13, start: .24, n1: 14, len: (t) => 3.5 * Math.sin(Math.PI * (.28 + .6 * t)) + .2, up: .4, n2: 6, bark: 'oak', leaf: 'aspen', size: 1.35, per: 2, wob: .25, tint: [.86, .33, .22], barkTint: [.75, .72, .7] },
   { n: 'ginkgo', H: 11, r: .17, start: .2, n1: 20, len: (t) => 2.9 * (1 - t * .82) + .5, up: .72, n2: 5, bark: 'oak', leaf: 'aspen', size: 1.35, per: 2, wob: .1, tint: [1.0, .92, .42], barkTint: [.9, .86, .8] },
-  { n: 'larch', H: 16, r: .19, start: .16, n1: 30, len: (t) => 3.2 * (1 - t * .9) + .25, up: .02, n2: 4, bark: 'pine', leaf: 'pine', size: 1.45, per: 1, wob: .06, tint: [.68, .72, .56], barkTint: [.9, .8, .7] },
+  { n: 'larch', H: 16, r: .19, start: .16, n1: 30, len: (t) => 3.2 * (1 - t * .9) + .25, up: .16, n2: 5, bark: 'pine', leaf: 'pine', size: 1.3, per: 2, wob: .06, tint: [.68, .72, .56], barkTint: [.9, .8, .7] },
   { n: 'shrub', H: 1.9, r: .03, start: .05, n1: 9, len: (t) => 1.05, up: .8, n2: 2, bark: 'oak', leaf: 'ash', size: 1.15, per: 1, wob: .3, tint: [.86, .88, .6], barkTint: [.7, .65, .6] },
 ];
 export const SPECIES = Object.fromEntries(SP.map((s, i) => [s.n, i]));
@@ -158,7 +158,7 @@ export class Forest {
   addFeature(x, z, sp, scale, rot, tint, kind) { const k = Math.floor(x / this.CS) + ',' + Math.floor(z / this.CS); (this.features.get(k) || this.features.set(k, []).get(k)).push([x, ground(x, z), z, sp, scale, rot, tint, kind]); }
   /* 도로 옆 나무: 숲 터널, 마을 단풍/은행나무 */
   plantRoadside(clear) {
-    const r = rng(77), w = [0, 0, 0, 0], S = SPECIES; this.clear = clear; this.hedge(clear);
+    const r = rng(77), w = [0, 0, 0, 0], S = SPECIES; this.clear = clear; this.hedge(clear); this.sidePaths(clear);
     for (const side of [-1, 1]) for (let s = 0; s < LENGTH; s += 1.9) {
       sectionWeights(s, w); if (onBridge(s, 10)) { r(); continue; } const u = r();
       if (w[0] > .45) { if (u > .74) continue; const lat = side * (6.5 + r() * 4.6), p = point(s + r(), lat); if (clear(p.x, p.z, 2.2)) continue; const pick = r(); // 터널: 도로 위로 수관이 겹친다
@@ -167,6 +167,14 @@ export class Forest {
       else if (w[3] > .5) { if (u > .115) continue; const lat = side * (7.4 + r() * 1.2), p = point(s, lat); if (clear(p.x, p.z, 3.2)) continue; const blk = Math.floor(s / 220) % 3; this.addFeature(p.x, p.z, blk === 0 ? S.ginkgo : blk === 1 ? S.maple : r() < .5 ? S.maple : S.zelkova, .72 + r() * .34, r() * 6.28); }
       else if (w[2] > .5) { if (u > (side < 0 ? .3 : .05)) continue; const lat = side * (side < 0 ? 8 + r() * 5 : 8.2 + r() * 2), p = point(s, lat); if (clear(p.x, p.z, 2)) continue; const v = nearRiver(p.x, p.z, {}); if (v && Math.abs(v.d) < 14) continue; this.addFeature(p.x, p.z, side > 0 ? (r() < .6 ? S.sapling : S.maple) : [S.oak, S.redpine, S.sapling, S.zelkova, S.maple][(r() * 5) | 0], .7 + r() * .45, r() * 6.28); }
       else { if (u > .018) continue; const p = point(s, side * (7.8 + r() * 3)); if (clear(p.x, p.z, 3)) continue; this.addFeature(p.x, p.z, [S.zelkova, S.redpine, S.sapling, S.ginkgo][(r() * 4) | 0], .8 + r() * .35, r() * 6.28); }
+    }
+  }
+  /* 샛길: 고개는 산벚과 단풍이 섞인 숲, 가로수길은 메타세쿼이아가 양쪽에 고르게 선다 */
+  sidePaths(clear) {
+    const r = rng(503), S = SPECIES, w = [0, 0, 0, 0], o = {}, put = (s, lat, R, sp, sc, tint, kind) => { const p = point(s, lat), m = nearMain(p.x, p.z, o); if ((m && Math.abs(m.lat) < 6.4) || clear.foot(p.x, p.z, R)) return; this.addFeature(p.x, p.z, sp, sc, r() * 6.28, tint, kind); };
+    for (const b of branches) for (const side of [-1, 1]) {
+      if (b === branches[1]) { for (let s = b.base + 95; s < b.end - 95; s += 8.5) put(s + r() * .5, side * (6.9 + r() * .3), .8, S.larch, 1.02 + r() * .16, null, 3); continue; }
+      for (let s = b.base + 40; s < b.end - 60; s += 2.4) { sectionWeights(s, w); const u = r(), v = r(), lat = side * (6.8 + r() * 4), k = r(); if (w[0] > .4) { if (u > .62) continue; const inn = Math.abs(lat) < 8.4; if (inn && k < .5) continue; put(s, lat, 1.6, v < .24 ? S.maple : v < .5 ? S.oak : v < .7 ? S.zelkova : v < .86 ? S.redpine : S.sapling, .76 + k * .42); } else if (u < .1) put(s, side * (7.6 + k), 2.4, v < .7 ? S.maple : S.zelkova, .74 + k * .3); }
     }
   }
   /* 길가 떨기나무 줄: 봄에는 개나리, 다른 계절에는 푸른 덤불 */

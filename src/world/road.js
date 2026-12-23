@@ -1,6 +1,6 @@
 // 도로 띠, 다리, 가드레일, 하천 수면
 import * as THREE from 'three';
-import { N, STEP, LENGTH, frame, CURV, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
+import { branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
 import { hook, U, SKY_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { S } from './season.js';
@@ -8,20 +8,21 @@ import { rng, smooth } from '../core/noise.js';
 
 const LAT = [-7.2, -5.6, -4.3, -3.66, -3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6, 3.66, 4.3, 5.6, 7.2];
 /* 중앙선: 0 점선, 1 실선 1줄, 2 실선 2줄(급커브) */
-function centerType(s) { let k = 0; for (let d = -60; d <= 60; d += 12) { const i = ((Math.round((s + d) / STEP) % N) + N) % N; k = Math.max(k, Math.abs(CURV[i])); } return k > .0095 ? 2 : k > .0042 || onBridge(s, 30) ? 1 : 0; }
+function centerType(s) { let k = 0; for (let d = -60; d <= 60; d += 12) k = Math.max(k, Math.abs(curvature(s + d))); return k > .0095 ? 2 : k > .0042 || onBridge(s, 30) ? 1 : 0; }
 
-export function roadMaterial() {
+export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 버린다. 나머지는 깊이 검사를 먼저 할 수 있게 discard를 뺀다
   const m = new THREE.MeshStandardMaterial({ roughness: .92, metalness: 0 });
   return hook(m, (sh) => {
     Object.assign(sh.uniforms, { uTg: S.uTg, uSnow: U.uSnow, uFall: U.uFall, tA: { value: T.asphalt }, tAn: { value: T.asphalt_n }, tK: { value: T.roadmask }, tG: { value: T.grass }, tD: { value: T.grass_dry }, tS: { value: T.dirt }, tV: { value: T.gravel }, tN: { value: T.noise } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aR; varying vec4 vR; varying vec3 vW; varying vec3 vT; attribute vec3 aT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vR = aR; vW = position; vT = mat3(viewMatrix)*aT;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aR; attribute float aJ; varying float vJ; varying vec4 vR; varying vec3 vW; varying vec3 vT; attribute vec3 aT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vR = aR; vJ = aJ; vW = position; vT = mat3(viewMatrix)*aT;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vR; varying vec3 vW; varying vec3 vT; uniform sampler2D tA,tAn,tK,tG,tD,tS,tV,tN; uniform float uWet, uRain, uSnow, uFall; uniform vec4 uTg; vec3 gN; float gRo, gPud;
+      varying vec4 vR; varying float vJ; varying vec3 vW; varying vec3 vT; uniform sampler2D tA,tAn,tK,tG,tD,tS,tV,tN; uniform float uWet, uRain, uSnow, uFall; uniform vec4 uTg; vec3 gN; float gRo, gPud;
       float band(float x, float c, float w){ float a = fwidth(x)*.75+.004; return smoothstep(w+a, w-a, abs(x-c)); }`)
       .replace('#include <lights_pars_begin>', `vec2 ripple(vec2 p){ vec2 r = vec2(0.); for(int i=0;i<2;i++){ vec2 q = p*(i==0?3.1:4.3)+float(i)*7.3, c = floor(q), f = fract(q)-.5; float h = fract(sin(dot(c,vec2(12.99,78.23)))*43758.5), t = fract(uTime*1.3+h); vec2 o = f - (vec2(fract(h*17.),fract(h*31.))-.5)*.4; float d = length(o); r += o/max(d,.01)*sin((d-t*.45)*42.)*smoothstep(.09,.0,abs(d-t*.45))*(1.-t); } return r; }
 #include <lights_pars_begin>`)
       .replace('#include <map_fragment>', `
-      { float l = vR.x, s = vR.y, al = abs(l), dist = length(vAtm); vec2 p = vW.xz; vec2 uv = vec2(l, s);
+      { /* vJ: 갈림목에서 맞은편 길 중심까지의 거리. 1000을 더한 값이면 샛길의 면 */ bool side = vJ > 500.; float oj = side ? vJ - 1000. : abs(vJ); ${fork ? 'if(side ? oj < 3.57 : (oj < 3.6 && abs(vR.x) > 3.62)) discard;' : ''} float mth = side ? 0. : smoothstep(3.75,3.5,oj);
+        float l = vR.x, s = vR.y, al = abs(l), dist = length(vAtm); vec2 p = vW.xz; vec2 uv = vec2(l, s);
         vec3 nt = texture2D(tN, p*.0031).rgb, nz = texture2D(tN, p*.021).rgb, nl = texture2D(tN, p*.0037+.3).rgb; vec3 mk = texture2D(tK, uv/12.).rgb, mk2 = texture2D(tK, uv/41.+.37).rgb;
         vec3 as = texture2D(tA, uv*.5).rgb; float av = dot(as, vec3(.333)); as = mix(as, vec3(.118), smoothstep(12.,70.,dist)*.5);
         as *= .90 + .2*mk2.b + .04*nl.r; as *= vec3(1.02,1.,.97);
@@ -34,52 +35,53 @@ export function roadMaterial() {
         // 차선: 황색 중앙선, 백색 길가장자리선. 마모와 골재가 비친다
         float wear = smoothstep(.12,.5, mk.b*.7 + av*.9 - crack*.5 + .12) * (.74+.26*mk2.b);
         float ce = vR.z, y; float dbl = band(al, .13, .06), one = band(l, 0., .075), dash = one*smoothstep(-.02,.02, 2.5-abs(mod(s,8.)-4.)*1.-.0); y = ce < .5 ? dash : ce < 1.5 ? one : dbl;
-        float w = band(al, 3.12, .075); vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
+        float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
         as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, whi*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
         // 길가 흙·풀 침범
-        float ed = al + (nz.r-.5)*.55 + (texture2D(tN,p*.13).g-.5)*.3; vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.35,1.2,1.); vec3 gv = mix(texture2D(tV, p*1.7).rgb, vec3(.17,.155,.13), .55);
+        float ae = min(al, mix(9., oj, mth)); float ed = ae + (nz.r-.5)*.55 + (texture2D(tN,p*.13).g-.5)*.3; vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.35,1.2,1.); vec3 gv = mix(texture2D(tV, p*1.7).rgb, vec3(.17,.155,.13), .55);
         vec3 g1 = texture2D(tG, p*.37).rgb, g2 = texture2D(tD, p*.29+.3).rgb; vec3 gr = mix(g1*vec3(1.35,1.12,.9), g2*vec3(1.75,1.55,1.05), smoothstep(.36,.62, nz.r*.6+nt.g*.4)); vec3 g3 = texture2D(tG, p*.043).rgb; gr = mix(gr, gr*(.55+g3*2.4), .45); gr *= .78+.5*nt.r; gr = mix(gr, dot(gr, vec3(.42))*uTg.rgb, uTg.w);
-        vec3 verge = mix(mix(soil*vec3(1.1,1.12,1.1), gv, .6), gr, smoothstep(3.95,4.75,ed)); float vg = smoothstep(3.56,3.66, al + (nz.g-.5)*.22) ;
+        vec3 verge = mix(mix(soil*vec3(1.1,1.12,1.1), gv, .6), gr, smoothstep(3.95,4.75,ed)); float vg = smoothstep(3.56,3.66, ae + (nz.g-.5)*.22) ;
         vec3 conc = vec3(.36,.35,.325)*(.75+.5*nz.r)*(.85+.3*mk2.b); // 다리 상판 연석
         verge = mix(verge, conc, vR.w); as = mix(as, soil*.62, smoothstep(3.25,3.6,ed)*.55*(1.-vR.w)); 
         vec3 col = mix(as, verge, vg); gN = (texture2D(tAn, uv*.5).rgb*2.-1.)*vec3(1.,1.,1.); gN.xy *= .75*(1.-vg)*smoothstep(45.,8.,dist); gN.xy -= vec2(dFdx(crack),dFdy(crack))*.0; gRo = mix(gRo, 1., vg);
         // 젖은 노면: 바퀴 자국과 낮은 곳에 물이 고인다
         gPud = 0.; if(uWet > .01){ float low = texture2D(tN, uv*vec2(.11,.05)+.13).r*.6 + texture2D(tN, uv*vec2(.31,.17)).g*.4; float pd = smoothstep(.50,.64, low + .10*wt)*(1.-vg); gPud = uWet*mix(.38, 1., pd)*(1.-vg); col *= mix(1., mix(.62,.50,pd), uWet*(1.-vg*.45)); gN.xy *= 1.-.85*pd*uWet; float rk = uRain*(1.-smoothstep(9.,20.,dist)); if(rk > .01) gN.xy += ripple(p)*rk*.16*(.35+pd); }
-        if(uSnow > .01){ float n = nz.r*.5 + texture2D(tN,p*.13).g*.35 + nz.b*.15, bank = smoothstep(3.15, 4.1, al + (n-.5)*1.5)*mix(1., .8, vR.w), dust = uFall*(1.-.88*clamp(wt,0.,1.))*smoothstep(.34,.62, n + .10*exp(-pow(l/.5,2.)) + .1*smoothstep(2.4,3.2,al)); float sn = max(uSnow*bank*(.72+.5*n), dust*.62); col = mix(col, vec3(.74,.78,.84)*(.93+.1*n), clamp(sn,0.,.96)); gRo = mix(gRo, .95, sn); } // 길섶에 쌓인 눈과 노면의 얇은 눈
+        if(uSnow > .01){ float n = nz.r*.5 + texture2D(tN,p*.13).g*.35 + nz.b*.15, bank = smoothstep(3.15, 4.1, ae + (n-.5)*1.5)*mix(1., .8, vR.w), dust = uFall*(1.-.88*clamp(wt,0.,1.))*smoothstep(.34,.62, n + .10*exp(-pow(l/.5,2.)) + .1*smoothstep(2.4,3.2,al)); float sn = max(uSnow*bank*(.72+.5*n), dust*.62); col = mix(col, vec3(.74,.78,.84)*(.93+.1*n), clamp(sn,0.,.96)); gRo = mix(gRo, .95, sn); } // 길섶에 쌓인 눈과 노면의 얇은 눈
         diffuseColor.rgb = col; }`)
       .replace('#include <opaque_fragment>', `if(gPud > .01){ vec3 Vw = normalize(vAtm*mat3(viewMatrix)), Nw = normalize(mix(vec3(0.,1.,0.), normal*mat3(viewMatrix), .55)); float cv = max(dot(-Vw,Nw),0.); vec3 Rw = reflect(Vw,Nw); Rw.y = abs(Rw.y)+.02; vec3 sk = skyBase(normalize(Rw)); sk = mix(sk*.42, sk, smoothstep(.10,.40,Rw.y)); outgoingLight = mix(outgoingLight, sk, gPud*(.03+.72*pow(1.-cv,4.2))); }
       #include <opaque_fragment>`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRo;')
       .replace('#include <normal_fragment_maps>', '{ vec3 t = normalize(vT), b = normalize(cross(t, normal)); normal = normalize(normal*max(gN.z,.3) + b*gN.x + t*gN.y); }');
-  }, 'road');
+  }, fork ? 'roadFork' : 'road');
 }
 export function buildRoad(scene) {
-  const mat = roadMaterial(), W = LAT.length, CH = 60, f = {}, group = new THREE.Group();
-  for (let c = 0; c < N; c += CH) {
-    const rows = Math.min(CH, N - c) + 1, pos = [], nor = [], ar = [], at = [], ix = [];
+  const mats = [roadMaterial(false), roadMaterial(true)], W = LAT.length, CH = 60, f = {}, o = {}, group = new THREE.Group();
+  for (const P of [{ n: N, step: STEP, base: 0 }, ...branches.map((b) => ({ n: b.n - 1, step: b.step, base: b.base, b }))]) for (let c = 0; c < P.n; c += CH) {
+    const pos = [], nor = [], ar = [], at = [], aj = [], ix = [], rows = Math.min(CH, P.n - c) + 1;
     for (let r = 0; r < rows; r++) {
-      const i = c + r, s = i * STEP; frame(s, f); const br = bridgeAt(s), ct = centerType(s);
+      const s0 = (c + r) * P.step, s = P.b ? Math.min(P.base + s0, P.b.end - 1e-3) : s0; frame(s, f); const br = bridgeAt(s), ct = centerType(s);
       for (let k = 0; k < W; k++) {
         let l = LAT[k], a = Math.abs(l), y = stripDrop(a);
         if (br > .02 && a > 4.31) { l = Math.sign(l) * (4.3 + (a - 4.3) * (1 - Math.min(1, br * 4))); y = y * (1 - br) - br * .9; }
-        pos.push(f.x + f.rx * l, f.y + y, f.z + f.rz * l); const sl = a > 4.2 ? .1 * Math.sign(l) : a > .5 ? .018 * Math.sign(l) : 0; const n = new THREE.Vector3(f.rx * sl - f.tx * f.grade, 1, f.rz * sl - f.tz * f.grade).normalize(); nor.push(n.x, n.y, n.z); ar.push(LAT[k], s, ct, br > .3 ? 1 : 0); at.push(f.tx, f.grade, f.tz);
+        const x = f.x + f.rx * l, z = f.z + f.rz * l, q = (P.b ? nearMain : nearBranch)(x, z, o), near = q && Math.abs(q.lat) < 14, h = P.b && near && a <= 4.3 ? surface(x, z) : f.y + y;
+        pos.push(x, h, z); aj.push(P.b ? 1000 + (near ? Math.abs(q.lat) : 99) : near ? q.lat : 99); const sl = a > 4.2 ? .1 * Math.sign(l) : a > .5 ? .018 * Math.sign(l) : 0; const n = new THREE.Vector3(f.rx * sl - f.tx * f.grade, 1, f.rz * sl - f.tz * f.grade).normalize(); nor.push(n.x, n.y, n.z); ar.push(LAT[k], s0, ct, br > .3 ? 1 : 0); at.push(f.tx, f.grade, f.tz);
       }
       if (r) for (let k = 0; k < W - 1; k++) { const a = (r - 1) * W + k, b = a + W; ix.push(a, a + 1, b, a + 1, b + 1, b); }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1.5; group.add(m);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setAttribute('aJ', new THREE.Float32BufferAttribute(aj, 1)); g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mats[aj.some((v) => v % 1000 < 50) ? 1 : 0]); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1.5; group.add(m);
   }
   scene.add(group); return group;
 }
 
 /* 가드레일 구간: 강변 오른쪽 전부, 낙차가 있는 곳 */
 export function railRuns() {
-  const runs = [], f = {};
-  for (const side of [-1, 1]) {
-    let cur = null; const flags = [];
-    for (let i = 0; i < N; i += 2) { frame(i * STEP, f); let need = false; if (!onBridge(i * STEP, 2)) { const h = height(f.x + f.rx * side * 12, f.z + f.rz * side * 12), v = nearRiver(f.x + f.rx * side * 20, f.z + f.rz * side * 20, {}); need = f.y - h > 1.7 || (v && Math.abs(v.d) < 34 && side > 0); } flags.push(need); }
-    const n = flags.length, sm = flags.map((_, i) => { if (onBridge(i * 2 * STEP, 2)) return false; for (let k = -6; k <= 6; k++) if (flags[(i + k + n) % n]) return true; return false; });
-    for (let i = 0; i < n; i++) { if (sm[i] && !cur) cur = [side, i * 2 * STEP]; if ((!sm[i] || i === n - 1) && cur) { cur.push(i * 2 * STEP); if (cur[2] - cur[1] > 28) runs.push(cur); cur = null; } }
+  const runs = [], f = {}, q = {};
+  for (const P of [{ base: 0, len: LENGTH }, ...branches]) for (const side of [-1, 1]) {
+    let cur = null; const flags = [], D = STEP * 2, cnt = Math.floor(P.len / D), S = (i) => P.base + i * D, other = P.base ? nearMain : nearBranch, cut = (i) => { frame(S(i), f); const o = other(f.x + f.rx * side * 4.8, f.z + f.rz * side * 4.8, q); return !!o && Math.abs(o.lat) < 8; };
+    for (let i = 0; i < cnt; i++) { frame(S(i), f); let need = false; if (!onBridge(S(i), 2)) { const h = height(f.x + f.rx * side * 12, f.z + f.rz * side * 12), v = nearRiver(f.x + f.rx * side * 20, f.z + f.rz * side * 20, {}); need = f.y - h > 1.7 || (v && Math.abs(v.d) < 34 && side > 0); } flags.push(need); }
+    const n = flags.length, sm = flags.map((_, i) => { if (onBridge(S(i), 2) || cut(i)) return false; for (let k = -6; k <= 6; k++) if (flags[P.base ? Math.max(0, Math.min(n - 1, i + k)) : (i + k + n) % n]) return true; return false; });
+    for (let i = 0; i < n; i++) { if (sm[i] && !cur) cur = [side, S(i)]; if ((!sm[i] || i === n - 1) && cur) { cur.push(S(i)); if (cur[2] - cur[1] > 28) runs.push(cur); cur = null; } }
   }
   return runs;
 }

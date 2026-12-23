@@ -1,11 +1,22 @@
 // 주행 물리: 도로 좌표계(s, lat, psi)에서 힘의 평형으로 적분한다
-import { frame, roadY, grade, curvature, wrapS, LENGTH, ROAD_HALF, stripDrop } from '../world/route.js';
+import { frame, point, roadY, grade, curvature, wrapS, LENGTH, ROAD_HALF, surface, branches, branchOf, nearBranch, nearMain } from '../world/route.js';
 import { clamp, lerp } from '../core/noise.js';
 const G = 9.81, MASS = 82, CRR = .0055, CDA = .38, RHO = 1.2, WB = 1.0;
+const TAKE = ROAD_HALF - .2, o1 = {}, o2 = {}, o3 = {}; // 순환 코스 오른쪽 가장자리를 이만큼 벗어나면 샛길로 들어선 것이다
+const wideNow = (r) => (r.open > .9 && r.open < 6.8 && r.lat > 0) || (branchOf(r.s) && r.left && r.lat < 0);
 export class Ride {
   constructor(s = 120) { Object.assign(this, { s, lat: 1.75, psi: 0, v: 5.5, steer: 0, lean: 0, dist: 0, auto: true, power: 0, brake: 0, cadence: 0, effort: 0, coasting: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: {}, acc: 0, si: 0, off: 0 }); this.place(); }
   static LANE = 1.75;
+  /* 샛길 입구의 벌어진 정도(m). 입구가 아니면 0 */
+  gap() { if (branchOf(this.s)) return 0; for (const b of branches) { const x = this.s - b.s0; if (x > 0 && x < 75) { const p = point(this.s, 0, o1), r = nearBranch(p.x, p.z, o2); return r ? -r.lat : 0; } } return 0; }
+  /* 같은 자리에서 다른 길의 좌표로 갈아탄다. 위치와 방향은 그대로다 */
+  hop(r) { const yaw = frame(this.s, o1).yaw - this.psi; this.s = r.s; this.lat = r.lat; const d = frame(this.s, o1).yaw - yaw; this.psi = Math.atan2(Math.sin(d), Math.cos(d)); }
+  fork() {
+    const b = branchOf(this.s); if (!b) { this.open = this.gap(); if (this.open > .9 && this.open < 6.8 && this.lat > TAKE) { const p = point(this.s, this.lat, o1), r = nearBranch(p.x, p.z, o2); if (r) this.hop(r); } return; }
+    this.open = 0; if (this.s - b.base < 75) { const p = point(this.s, this.lat, o1), r = nearMain(p.x, p.z, o2); if (r) { this.left = r.lat - this.lat < 6.8; if (r.lat < TAKE - .3) this.hop(r); } } else this.left = false;
+  }
   sub(dt, inp) {
+    if (!this.auto) this.fork(); else this.open = 0;
     const g = grade(this.s), k = curvature(this.s); let pw = 0, br = 0, target; const st = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); this.si += (st - this.si) * (1 - Math.exp(-dt * (st ? 2.6 : 4.5))); // 키 입력을 손목 움직임처럼 천천히 싣는다
     if (this.auto) {
       // 앞쪽 곡률과 경사를 미리 보고 속도를 고른다
@@ -14,7 +25,7 @@ export class Ride {
       const look = 5 + this.v * .9, ks = curvature(this.s + look * .55), lane = Ride.LANE - clamp(ks * 22, -.35, .35) * -1 * .6 + this.off; const psiWant = clamp((lane - this.lat) * .16, -.12, .12); target = Math.atan(WB * (k / (1 - k * this.lat) + (psiWant - this.psi) * 1.5 / Math.max(this.v, 2)));
     } else {
       // 키는 핸들 각도가 아니라 옆으로 움직이는 속도를 정한다. 놓으면 도로 방향으로 돌아온다
-      pw = inp.up ? 340 : 0; br = inp.down ? .62 : 0; const lim = ROAD_HALF - .3, sg = Math.sign(this.si), out = Math.abs(this.lat) - lim;
+      pw = inp.up ? 340 : 0; br = inp.down ? .62 : 0; const wide = wideNow(this), lim = wide ? 9 : ROAD_HALF - .3, sg = Math.sign(this.si), out = Math.abs(this.lat) - lim;
       let vy = this.si * 1.7 * (sg === Math.sign(this.lat) ? clamp(-out / 1.1) : 1); if (out > 0) { vy -= Math.sign(this.lat) * out * 1.2; br = Math.max(br, out > .4 ? .06 : 0); }
       target = Math.atan(WB * (k / (1 - k * this.lat) + (clamp(vy / Math.max(this.v, 2.5), -.3, .3) - this.psi) * 2 / Math.max(this.v, 2)));
     }
@@ -22,10 +33,10 @@ export class Ride {
     let a = (drive - .5 * RHO * CDA * v * v - (v > .05 ? CRR * MASS * G : 0)) / MASS - G * Math.sin(Math.atan(g)) - this.brake * G * .55; if (v < .3 && a < 0) { a = 0; this.v = Math.max(0, v - dt * .5); } // 정지 시 뒤로 밀리지 않게 발을 딛는다
     this.v = clamp(this.v + a * dt, 0, 17); this.acc = a; this.steer += (target - this.steer) * (1 - Math.exp(-dt * 5.5));
     const c = Math.cos(this.psi), si = Math.sin(this.psi), ds = this.v * c / (1 - k * this.lat) * dt; this.s = wrapS(this.s + ds); this.dist += this.v * dt; this.lat += this.v * si * dt; const kap = Math.tan(this.steer) / WB; this.psi = clamp(this.psi + (this.v * kap) * dt - k * ds, -.7, .7);
-    const LM = ROAD_HALF + .55; if (Math.abs(this.lat) > LM) { this.lat = Math.sign(this.lat) * LM; if (Math.sign(this.psi) === Math.sign(this.lat)) this.psi *= .5; }
+    const LM = wideNow(this) ? 9 : ROAD_HALF + .55; if (Math.abs(this.lat) > LM) { this.lat = Math.sign(this.lat) * LM; if (Math.sign(this.psi) === Math.sign(this.lat)) this.psi *= .5; }
     const ln = Math.atan(this.v * this.v * kap / G); this.lean += (clamp(ln, -.6, .6) - this.lean) * (1 - Math.exp(-dt * 6));
     this.coasting = this.power < 22 && this.v > 1; const cad = this.coasting || this.power < 22 ? 0 : clamp(this.v / 5.6, .55, 1) * 8.4 * (.85 + .15 * clamp(this.power / 260)); this.cadence += (cad - this.cadence) * (1 - Math.exp(-dt * 5)); if (this.cadence < .15 && !cad) this.cadence = 0; this.effort = clamp(this.power / 300) * (this.cadence > 0 ? 1 : 0);
   }
   step(dt, inp) { let n = Math.max(1, Math.ceil(dt / .02)); n = Math.min(n, 200); for (let i = 0; i < n; i++) this.sub(dt / n, inp); this.place(); }
-  place() { const f = frame(this.s, this.f); this.x = f.x + f.rx * this.lat; this.z = f.z + f.rz * this.lat; this.y = f.y + stripDrop(Math.abs(this.lat)) + .004; this.yaw = f.yaw - this.psi; this.pitch = Math.atan(f.grade); }
+  place() { const f = frame(this.s, this.f); this.x = f.x + f.rx * this.lat; this.z = f.z + f.rz * this.lat; this.y = surface(this.x, this.z) + .004; this.yaw = f.yaw - this.psi; this.pitch = Math.atan(f.grade); }
 }

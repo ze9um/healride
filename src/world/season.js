@@ -19,9 +19,10 @@ export function applySeason(key) {
   const s = SEASONS[key], i = SEASON_KEYS.indexOf(key); S.uSea.value.set(+(i === 0), +(i === 1), +(i === 2), +(i === 3)); S.uTg.value.set(...s.ground); S.uGc.value.set(...s.grass); S.uRc.value.set(...s.rice); S.uGd.value.set(...s.dry); S.uGf.value.set(...s.far); S.uRt.value = s.riceTo;
   for (const [u, c] of [[S.uPa, 0], [S.uPb, 1]]) u.value.set(...(s.petal ? s.petal[c] : [0, 0, 0]), s.petal ? 1 : 0); for (const k in S.high) S.high[k].value = s.high[k] ?? 1;
 }
-/** 나무 한 그루의 색 변화 [r, g, b]. k: 그루마다 다른 난수, au: 단풍이 드는 정도, kind: 0 숲, 1 진달래, 2 개나리 */
+/** 나무 한 그루의 색 변화 [r, g, b]. k: 그루마다 다른 난수, au: 단풍이 드는 정도, kind: 0 숲, 1 진달래, 2 개나리, 3 메타세쿼이아 */
 export function treeTone(key, sp, k, au, kind) {
   const n = SP_NAMES[sp]; let r = .82 + .36 * k, g = .84 + .3 * ((k * 7.3) % 1);
+  if (kind === 3 && key === 'autumn') return [2.5 + .5 * k, .86 + .16 * k, .50]; // 메타세쿼이아 단풍
   if (key === 'autumn') { if (au > 0) { r *= 1 + au * 2.6; g *= 1 - au * .15; } return [r, g, Math.min(r, g) * .95]; }
   if (key === 'spring') { if (n === 'shrub') return kind === 1 ? [.92, .36 + .14 * k, .66] : kind === 2 ? [.86, .64 + .1 * k, .07] : [.52 + .2 * k, .66 + .2 * k, .20]; if (n === 'maple') { const w = .9 + .14 * k; return [w, w * (.93 + .07 * ((k * 5.1) % 1)), w * (.95 + .05 * ((k * 5.1) % 1))]; } if (n !== 'redpine') { r *= 1 + .22 * Math.max(0, au); g *= 1 + .1 * Math.max(0, au); } return [r, g, Math.min(r, g) * .95]; }
   if (key === 'winter') { const q = n === 'redpine' ? .84 + .3 * k : .78 + .4 * k; return [q, q, q]; }
