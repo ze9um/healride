@@ -1,7 +1,7 @@
 // 철길: 둑과 깎기, 레일과 침목, 굴다리, 터널 입구, 가끔 지나가는 열차
 import * as THREE from 'three';
 import { addIndex, useLods } from '../render/lod.js';
-import { rail, railX, RAIL_TOP, CULV, height, LENGTH, branchOf } from './route.js';
+import { rail, railX, RAIL_TOP, CULV, height, branchOf, isRev, flip } from './route.js';
 import { hook } from '../render/atmosphere.js';
 import { clamp, lerp } from '../core/noise.js';
 
@@ -112,7 +112,7 @@ export class Train {
   start(dir = 1) { this.run = 1; this.dir = dir; this.s = dir > 0 ? -13 : END + 13; this.horn = true; }
   /** 굴다리에 다가가면 열차가 먼저 위를 지나가고, 들녘을 달리는 동안에는 이따금 지나간다 */
   update(dt, ride) {
-    const c = railX[0], to = branchOf(ride.s) ? 1e9 : c.s - ride.s, near = ride.s < LENGTH && to < 200 && to > -900; this.horn = false;
+    const c = railX[0], to = branchOf(ride.s) ? 1e9 : isRev(ride.s) ? flip(ride.s) - c.s : c.s - ride.s, near = to < 200 && to > -900; this.horn = false;
     if (!this.run) { this.dist = 1e9; this.wait -= dt; if (!near) { if (to > 400 || to < -1500) this.met = false; return; } if (to > 95 && to < 125 && !this.met) { this.met = true; this.start(1); } else if (this.met && to < -150 && this.wait < 0) this.start(Math.random() < .5 ? 1 : -1); if (!this.run) return; }
     this.s += this.v * this.dir * dt; let on = false, best = 1e9; const { a, b } = this;
     for (const m of this.cars) { const s = this.s - m.userData.o * this.dir; railAt(s + m.userData.w, a); railAt(s - m.userData.w, b); m.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + .21, (a.z + b.z) / 2); m.rotation.y = Math.atan2(-(a.x - b.x), -(a.z - b.z)) + (this.dir > 0 ? 0 : Math.PI); m.visible = s > -12.5 && s < END + 12.5; on ||= m.visible || (this.dir > 0 ? s < 0 : s > END); best = Math.min(best, Math.hypot(m.position.x - ride.x, m.position.y - ride.y, m.position.z - ride.z) + (m.visible ? 0 : 60)); }

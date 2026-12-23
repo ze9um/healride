@@ -147,10 +147,11 @@ export class Forest {
   /** 계절에 맞게 잎 그림·밀도·색을 바꾸고 먼 나무 그림을 다시 굽는다. 나무의 자리와 모양은 그대로다 */
   setSeason(key) {
     if (this.season === key) return; this.season = key; this.extra ||= makeSeasonLeaves();
-    this.types.forEach((t, i) => { const [, keep, tex] = this.look(i), map = tex ? this.extra[tex] || T[tex] : T['leaf_' + t.sp.leaf]; t.leaf.map = t.depth.map = map; t.leaf.userData.u.uKeep.value = t.depth.userData.u.uKeep.value = tex === 'twig' ? keep * .36 : keep; t.leaf.userData.u.uTr.value.set(...(tex === 'blossom' ? [1.05, 1, 1] : tex === 'twig' ? [.35, .33, .3] : [1.25, 1.3, .55])); });
+    this.types.forEach((t, i) => { const [, keep, tex] = this.look(i), map = tex ? this.extra[tex] || T[tex] : T['leaf_' + t.sp.leaf]; t.leaf.map = t.depth.map = map; t.leaf.userData.u.uKeep.value = t.depth.userData.u.uKeep.value = tex === 'twig' ? keep * .36 : keep; t.leaf.userData.u.uTr.value.set(...(tex === 'blossom' ? [1.05, 1, 1] : tex === 'twig' ? [.35, .33, .3] : key === 'winter' ? [.95, .95, .75] : [1.25, 1.3, .55])); });
     this.bake(); for (const c of this.chunks.values()) this.paint(c); this.last.x = 1e9;
   }
-  paint(c) { c.list.forEach((t, i) => { const [r, g, b] = t.tint || treeTone(this.season, t.sp, t.k, t.au, t.kind), s = this.look(t.sp)[0]; t.t[0] = s[0] * r; t.t[1] = s[1] * g; t.t[2] = s[2] * b; c.b[i * 4] = t.sp + Math.min(2.4, b) / 2.5; c.b[i * 4 + 2] = r; c.b[i * 4 + 3] = g; }); }
+  /* 겨울에는 소나무 절반 남짓을 잎 진 참나무로 바꿔 숲이 여름처럼 푸르지 않게 한다 */
+  paint(c) { c.list.forEach((t, i) => { t.sp0 ??= t.sp; t.sp = this.season === 'winter' && t.sp0 === SPECIES.redpine && (t.k * 23.3) % 1 < .58 ? SPECIES.oak : t.sp0; const [r, g, b] = t.tint || treeTone(this.season, t.sp, t.k, t.au, t.kind), s = this.look(t.sp)[0]; t.t[0] = s[0] * r; t.t[1] = s[1] * g; t.t[2] = s[2] * b; c.b[i * 4] = t.sp + Math.min(2.4, b) / 2.5; c.b[i * 4 + 2] = r; c.b[i * 4 + 3] = g; }); }
   makeImpostors() {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.max = 26000; this.ia = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.ib = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.ia.setUsage(THREE.DynamicDrawUsage); this.ib.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iA', this.ia); g.setAttribute('iB', this.ib); g.instanceCount = 0;

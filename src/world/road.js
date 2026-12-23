@@ -1,6 +1,6 @@
 // 도로 띠, 다리, 가드레일, 하천 수면
 import * as THREE from 'three';
-import { ditches, DITCH, STOPS, stopAt, halfAt, canon, underRail, branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
+import { ditches, DITCH, STOPS, stopAt, halfAt, canon, underRail, branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, streams, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
 import { hook, U, SKY_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { S } from './season.js';
@@ -83,7 +83,7 @@ export function buildRoad(scene) {
       const s0 = cut(c + r) * P.step, s = P.b ? Math.min(P.base + s0, P.b.end - 1e-3) : s0; frame(s, f); const br = bridgeAt(s), hw = halfAt(s), nar = 3.6 - hw, bike = nar > .01 ? 1 - (hw - 2.1) / 1.5 : 0, ct = bike > .5 ? 3 : centerType(s), un = underRail(s, .5);
       for (let k = 0; k < W; k++) {
         const [L0, G, gs] = COL[k]; let l = L0, a = Math.abs(l), y = stripDrop(a); if (G && D[gs][c + r] === 1) y -= G[1] * DITCH.deep; if (nar > .01) l = Math.sign(l) * (a <= 3.6 ? a * hw / 3.6 : a - nar);
-        if (br > .02 && a > 4.31) { l = Math.sign(l) * (4.3 + (a - 4.3) * (1 - Math.min(1, br * 4))); y = y * (1 - br) - br * .9; }
+        if (br > .02 && a > 4.31) { l = Math.sign(l) * (4.3 - Math.max(0, nar) + (a - 4.3) * (1 - Math.min(1, br * 4))); y = y * (1 - br) - br * .9; }
         const x = f.x + f.rx * l, z = f.z + f.rz * l, q = (P.b ? nearMain : nearBranch)(x, z, o), near = q && Math.abs(q.lat) < 14, h = P.b && near && a <= 4.3 ? surface(x, z) : f.y + y;
         pos.push(x, h, z); aj.push(P.b ? 1000 + (near ? Math.abs(q.lat) : 99) : near ? q.lat : 99); const sl = a > 4.2 ? .1 * Math.sign(l) : a > .5 ? .018 * Math.sign(l) : 0; const n = G && G[2] ? new THREE.Vector3(f.rx * G[2] * Math.sign(l), G[3], f.rz * G[2] * Math.sign(l)).normalize() : new THREE.Vector3(f.rx * sl - f.tx * f.grade, 1, f.rz * sl - f.tz * f.grade).normalize(); nor.push(n.x, n.y, n.z); ar.push(L0, s0, ct, G ? (D[gs][c + r] === 1 ? G[4] : Math.min(1, G[4])) : br > .3 || un ? 1 : 0); at.push(f.tx, f.grade, f.tz);
       }
@@ -127,7 +127,7 @@ export function buildRails(scene, runs, metal) {
 /* 하천 수면 */
 export function buildWater(scene) {
   const pos = [], ar = [], ix = [], K = [-1.25, -1, -.6, 0, .6, 1, 1.25], W = K.length;
-  river.forEach((p, i) => { K.forEach((k) => { const l = k * (RIVER_W + 1); pos.push(p.x - p.tz * l, p.y, p.z + p.tx * l); ar.push(k * (RIVER_W + 1), p.t); }); if (i) for (let k = 0; k < W - 1; k++) { const a = (i - 1) * W + k, b = a + W; ix.push(a, a + 1, b, a + 1, b + 1, b); } });
+  river.forEach((p, i) => { const W1 = p.w + 1, first = streams.some(([a]) => a === i); K.forEach((k) => { const l = k * W1; pos.push(p.x - p.tz * l, p.y, p.z + p.tx * l); ar.push(k * (RIVER_W + 1), p.t); }); if (!first) for (let k = 0; k < W - 1; k++) { const a = (i - 1) * W + k, b = a + W; ix.push(a, a + 1, b, a + 1, b + 1, b); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 2)); g.setIndex(ix);
   const u = { uSnow: U.uSnow, tW: { value: T.water_n }, tN: { value: T.noise }, uTime: U.uTime, uSunLight: U.uSunLight, uAmb: U.uAmb }; for (const k of ['uSunDir', 'uSunGlow', 'uHorizon', 'uZenith', 'uFog', 'uGlowAmt']) u[k] = U[k];
   const m = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
