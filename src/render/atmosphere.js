@@ -8,7 +8,7 @@ float farShade(vec3 sc){ vec3 l = vec3((sc.xy*2.-1.)*uFS0.x + uFS0.yz, uFS0.w + 
 ` + THREE.ShaderChunk.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );', 'vec2 fdE = abs( shadowCoord.xy - 0.5 ); float fdK = smoothstep( 0.36, 0.48, max( fdE.x, fdE.y ) ); if ( fdK > 0.0 ) shadow = mix( shadow, farShade( shadowCoord.xyz ), fdK ); return mix( 1.0, shadow, shadowIntensity );');
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 export const U = {
-  tFS: { value: null }, uFS0: { value: new THREE.Vector4(1, 0, 0, 0) }, uFS1: { value: new THREE.Vector4(1, 1e6, 0, 0) }, basis: new THREE.Matrix4(), uDi: { value: 0 },
+  tFS: { value: null }, uFS0: { value: new THREE.Vector4(1, 0, 0, 0) }, uFS1: { value: new THREE.Vector4(1, 1e6, 0, 0) }, basis: new THREE.Matrix4(), uDi: { value: 0 }, uCv: { value: 0 },
   uTime: { value: 0 }, uSunDir: { value: v3(0, 1, 0) }, uSunGlow: { value: v3(1, 1, 1) }, uHorizon: { value: v3(1, 1, 1) }, uZenith: { value: v3(1, 1, 1) },
   uFog: { value: new THREE.Vector4(.0006, .004, .012, 0) }, // 기본 농도, 저층 안개 농도, 저층 감쇠, 기준 높이
   uSunLight: { value: v3(1, 1, 1) }, uAmb: { value: v3(1, 1, 1) }, uGlowAmt: { value: 1 }, uWind: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uFall: { value: 0 }, uSnow: { value: 0 }, uClouds: { value: new THREE.Vector4(.45, 1, 1, 1) }, uCloudDark: { value: v3(.6, .65, .75) },

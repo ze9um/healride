@@ -139,15 +139,15 @@ export class Forest {
   makeImpostors() {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.max = 26000; this.ia = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.ib = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.ia.setUsage(THREE.DynamicDrawUsage); this.ib.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iA', this.ia); g.setAttribute('iB', this.ib); g.instanceCount = 0;
-    const u = { uSnow: U.uSnow, tA: { value: this.atA.texture }, tN: { value: this.atN.texture }, dim: { value: SP.map((_, i) => new THREE.Vector2(this.types[i].w, this.types[i].h)) }, uSunLight: U.uSunLight, uAmb: U.uAmb, gnd: { value: new THREE.Vector3(.5, .47, .35) } }; for (const k of ['uSunDir', 'uSunGlow', 'uHorizon', 'uZenith', 'uFog', 'uGlowAmt']) u[k] = U[k];
+    const u = { uSnow: U.uSnow, uCv: U.uCv, uDi: U.uDi, tA: { value: this.atA.texture }, tN: { value: this.atN.texture }, dim: { value: SP.map((_, i) => new THREE.Vector2(this.types[i].w, this.types[i].h)) }, uSunLight: U.uSunLight, uAmb: U.uAmb, gnd: { value: new THREE.Vector3(.5, .47, .35) } }; for (const k of ['uSunDir', 'uSunGlow', 'uHorizon', 'uZenith', 'uFog', 'uGlowAmt']) u[k] = U[k];
     const m = new THREE.ShaderMaterial({ uniforms: u, alphaToCoverage: true, side: THREE.DoubleSide,
       vertexShader: `attribute vec4 iA, iB; uniform vec2 dim[${SP.length}]; varying float iBx; varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx; void main(){
         vec3 c = iA.xyz; vec3 to = cameraPosition - c; float dist = length(to.xz); vec2 f = to.xz/max(dist,.01); int sp = int(iB.x); vec2 d = dim[sp]*iA.w; float fe = ${(FARD - 70).toFixed(1)} - 380.*fract(iB.y*7.31), sc = 1.-smoothstep(fe-60., fe, dist); /* 나무마다 다른 거리에서 제 키 그대로 옅어진다 */
         vX = vec3(f.y,0.,-f.x); vZ = vec3(f.x,0.,f.y); vec3 p = c + vX*position.x*d.x + vec3(0.,position.y*d.y,0.) + vZ*.4; 
         float a = atan(f.x,f.y) - iB.y; float av = mod(a/6.2831853*${VIEWS}., ${VIEWS}.), v = floor(av); float ty = (float(sp)+.004+position.y*.992)/${SP.length}.; vU = vec2((v + position.x*.496+.5)/${VIEWS}., ty); vU2 = vec2((mod(v+1.,${VIEWS}.) + position.x*.496+.5)/${VIEWS}., ty); vMx = smoothstep(.32,.68,av-v);
         vRel = p - cameraPosition; vF = smoothstep(${(NEAR - FADE).toFixed(1)}, ${(NEAR - FADE / 2).toFixed(1)}, distance(c, cameraPosition))*sc; vHh = position.y; vTi = vec3(iB.z, iB.w, fract(iB.x)*2.5); iBx = iB.x; gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); if(vF <= 0.) gl_Position = vec4(2.,2.,2.,1.); }`,
-      fragmentShader: `varying float iBx; varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx; uniform sampler2D tA, tN; uniform vec3 uSunLight, uAmb, gnd; uniform float uSnow; ${SKY_GLSL}
-        void main(){ vec4 a = mix(texture2D(tA, vU), texture2D(tA, vU2), vMx); float lod = max(0., log2(length(fwidth(vU)*vec2(${VIEWS * CELLPX}., ${SP.length * CELLPX}.)))); float al = a.a*(1.+lod*.22)*vF; al = smoothstep(.3,.3+max(fwidth(al),.05),al); if(al < .02) discard;
+      fragmentShader: `varying float iBx; varying vec2 vU, vU2; varying vec3 vRel, vX, vZ, vTi; varying float vF, vHh, vMx; uniform sampler2D tA, tN; uniform vec3 uSunLight, uAmb, gnd; uniform float uSnow, uCv, uDi; ${SKY_GLSL}
+        void main(){ vec4 a = mix(texture2D(tA, vU), texture2D(tA, vU2), vMx); float lod = max(0., log2(length(fwidth(vU)*vec2(${VIEWS * CELLPX}., ${SP.length * CELLPX}.)))); float al = a.a*(1.+lod*.22)*vF; al = smoothstep(.3,.3+max(fwidth(al),.05),al); if(al < (uCv > .5 ? .04 + .92*fract(52.9829189*fract(dot(gl_FragCoord.xy + uDi*5.588238, vec2(.06711056,.00583715)))) : .02)) discard; /* 다중 샘플이 없으면 점묘로 흩어 시간축 필터에 맡긴다 */
           vec3 alb = a.rgb/max(a.a,.05); alb *= alb*vTi*.86; alb = mix(alb, vec3(dot(alb,vec3(.3,.6,.1))), .10); vec3 tr = mix(vec3(1.2,1.2,.6), vec3(1.05), smoothstep(.5,.8,min(alb.r,min(alb.g,alb.b))/max(max(alb.r,alb.g),.01))); vec4 nt = mix(texture2D(tN,vU), texture2D(tN,vU2), vMx); vec3 n = nt.rgb/max(nt.a,.05)*2.-1.; vec3 N = normalize(vX*n.x + vec3(0.,1.,0.)*n.y + vZ*n.z); alb = mix(alb, vec3(.70,.73,.78), uSnow*smoothstep(.3,.95,N.y)*(iBx < 1. ? .42 : .06));
           float nl = dot(N,uSunDir), wrap = clamp(nl*.72+.28,0.,1.); vec3 V = normalize(-vRel); float back = pow(max(dot(-V,uSunDir),0.),3.);
           float self = mix(.42, 1., smoothstep(.12,.75,vHh)); // 이웃 나무에 가려지는 아랫부분
@@ -155,6 +155,8 @@ export class Forest {
           c += alb*mix(uAmb*gnd, uAmb, N.y*.5+.5)*1.9*.3183*mix(.5,1.,self); gl_FragColor = vec4(applyFog(c, cameraPosition, vRel), al); }` });
     this.imp = new THREE.Mesh(g, m); this.imp.frustumCulled = false; this.scene.add(this.imp);
   }
+  /* 타일 방식 GPU(폰)는 구멍 뚫린 잎을 불투명한 것보다 나중에 그려야 가려진 픽셀을 건너뛴다 */
+  leavesLast() { for (const t of this.types) for (const l of t.lods) l.leaf.renderOrder = 5.5; this.imp.renderOrder = 5.4; }
   addFeature(x, z, sp, scale, rot, tint, kind) { const k = Math.floor(x / this.CS) + ',' + Math.floor(z / this.CS); (this.features.get(k) || this.features.set(k, []).get(k)).push([x, ground(x, z), z, sp, scale, rot, tint, kind]); }
   /* 도로 옆 나무: 숲 터널, 마을 단풍/은행나무 */
   plantRoadside(clear) {
@@ -193,7 +195,7 @@ export class Forest {
       if (mask.road < 45 && h2 > .35) { const x2 = x + 3 * (h2 - .5) + 1.5, z2 = z + 2.6; if (!(this.clear && this.clear(x2, z2, 2))) { const y2 = height(x2, z2); if (mask.road > 7.5 && mask.gravel < .1 && mask.paddy < .1) add(x2, y2 + .1, z2, S.shrub, .7 + h3 * .8, h2 * 9); } }
     }
     for (const [x, y, z, sp, sc, rot, tint, kind] of this.features.get(key) || []) add(x, y, z, sp, sc, rot, tint, kind);
-    c = { a: new Float32Array(a), b: new Float32Array(b), n: a.length / 4, list, sphere: new THREE.Sphere(new THREE.Vector3((cx + .5) * CS, (y0 + y1) / 2 + 7, (cz + .5) * CS), CS * .78 + (y1 - y0) / 2 + 9), cx: (cx + .5) * CS, cz: (cz + .5) * CS }; this.paint(c); this.chunks.set(key, c); return c;
+    c = { a: new Float32Array(a), b: new Float32Array(b), n: a.length / 4, list, top: y1 + 24, sphere: new THREE.Sphere(new THREE.Vector3((cx + .5) * CS, (y0 + y1) / 2 + 7, (cz + .5) * CS), CS * .78 + (y1 - y0) / 2 + 9), cx: (cx + .5) * CS, cz: (cz + .5) * CS }; this.paint(c); this.chunks.set(key, c); return c;
   }
   prewarm(x, z, budgetMs = 1e9) { // 카메라 주변 청크를 가까운 순서로 생성
     const CS = this.CS, R = Math.ceil(FARD / CS), cx = Math.floor(x / CS), cz = Math.floor(z / CS); if (!this.order) { this.order = []; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = Math.hypot(i, j) * CS; if (d < FARD + CS * .5) this.order.push([i, j, d]); } this.order.sort((p, q) => p[2] - q[2]); }
@@ -205,7 +207,7 @@ export class Forest {
     for (const [i, j, dist] of this.order) {
       const c = this.chunks.get((cx + i) + ',' + (cz + j)); if (!c || !c.n) continue; const dd = Math.hypot(c.cx - p.x, c.cz - p.z);
       if (dd - CS * .72 < NEAR) for (const t of c.list) { const dx = t.x - p.x, dz = t.z - p.z, q = dx * dx + dz * dz + (t.y - p.y) ** 2; if (q > NEAR * NEAR) continue; const fwd = dx * d.x + dz * d.z; if (fwd < -26 || (fwd < -9 && dx * sun.x + dz * sun.z < 0)) continue; const cy = t.y + 6, inS = Math.abs(E[0] * t.x + E[1] * cy + E[2] * t.z - S0.y) < S0.x + 11 && Math.abs(E[4] * t.x + E[5] * cy + E[6] * t.z - S0.z) < S0.x + 11; sp.center.set(t.x, cy, t.z); if (inS) { const S = this.types[t.sp].S; if (S.n < S.max) t.m.toArray(S.bark.instanceMatrix.array, S.n++ * 16); } if (!frustum.intersectsSphere(sp)) continue; for (let l = 0; l < 2; l++) { if (l ? q < (NEAR0 - L0) ** 2 : q > (NEAR0 + L0) ** 2) continue; const L = this.types[t.sp].lods[l]; if (L.n >= L.max) continue; const M = L.bark.instanceMatrix.array, ta = L.leaf.geometry.attributes.aTint.array; t.m.toArray(M, L.n * 16); const k = L.n * 4; ta[k] = t.t[0]; ta[k + 1] = t.t[1]; ta[k + 2] = t.t[2]; L.n++; } }
-      if (dd + CS * .72 < NEAR - FADE || !frustum.intersectsSphere(c.sphere) || n + c.n > this.max) continue; this.ia.array.set(c.a, n * 4); this.ib.array.set(c.b, n * 4); n += c.n;
+      if (dd + CS * .72 < NEAR - FADE || !frustum.intersectsSphere(c.sphere) || n + c.n > this.max || this.hz?.hides(c.cx, c.cz, CS * .72 + 4, c.top)) continue; this.ia.array.set(c.a, n * 4); this.ib.array.set(c.b, n * 4); n += c.n;
     }
     this.imp.geometry.instanceCount = n; for (const at of [this.ia, this.ib]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * 4); at.needsUpdate = true; }
     for (const { S } of this.types) { const a = S.bark.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, S.n * 16); a.needsUpdate = true; S.bark.visible = S.leaf.visible = S.n > 0; }

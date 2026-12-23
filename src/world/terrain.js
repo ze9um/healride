@@ -5,6 +5,7 @@ import { height, mask, field, WORLD, PAD } from './route.js';
 import { hook, U } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { S } from './season.js';
+import { Horizon } from '../render/horizon.js';
 
 export const CROP_GLSL = /* glsl */`
 vec3 cropColor(float r){ // 벼 익은 정도와 밭 종류
@@ -105,8 +106,10 @@ export class Terrain {
       if (close) { node.hi = new THREE.Group(); this.group.add(node.hi);
         for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { let near = false; const X = x + a * 128, Z = z + b * 128; for (let c = 0; c <= 4; c++) for (let d = 0; d <= 4; d++) near ||= Math.abs(field(X + c * 32, Z + d * 32, f).d) < 52; mk(tile(X, Z, 128, near ? 2 : 4, near ? 0 : .6), node.hi); } }
       { const g = node.lo.geometry; coarse(g, S / 8, [2, 4]); g.computeBoundingBox(); useLods(node.lo, (c) => { const d = Math.hypot(Math.max(0, Math.abs(node.cx - c.position.x) - 128), Math.max(0, Math.abs(node.cz - c.position.z) - 128)); return d > 1700 ? 2 : d > 960 ? 1 : 0; }); }
-      this.nodes.push(node); if (++done % 6 === 0) await yieldFn(done / (n * n));
+      node.i = i >> 2; node.j = j >> 2; this.nodes.push(node); if (++done % 6 === 0) await yieldFn(done / (n * n));
     }
+    this.join(mk);
+    { const n = WORLD / 256, H = (i, j) => { const a = Math.min(n - 1, i >> 5), b = Math.min(n - 1, j >> 5), u = i - a * 32 + 1, v = j - b * 32 + 1; return this.nodes[b * n + a].lo.geometry.attributes.position.array[(v * 35 + u) * 3 + 1]; }; this.hz = new Horizon(WORLD, H); for (const q of this.nodes) q.top = q.lo.geometry.boundingBox.max.y + 11; }
     // 외곽 산맥: 바깥으로 갈수록 성긴 극좌표 링
     const A = 900, R = 84, pos = [], nor = [], am = [], ix = [], hh = (x, z) => height(x, z);
     for (let r = 0; r <= R; r++) { const rad = r === 0 ? 1960 : 1960 * Math.pow(15600 / 1960, r / R);
@@ -118,6 +121,16 @@ export class Terrain {
     // 방향별로 나눠 등 뒤의 산은 그리지 않는다
     const SEC = 15, per = A / SEC, all = g.index.array; for (let s = 0; s < SEC; s++) { const part = []; for (let r = 0; r < R; r++) for (let k = (r * A + s * per) * 6, e = k + per * 6; k < e; k++) part.push(all[k]); const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(part); const bs = new THREE.Box3(), v = new THREE.Vector3(); for (const k of part) bs.expandByPoint(v.fromArray(pos, k * 3)); h.boundingSphere = bs.getBoundingSphere(new THREE.Sphere()); h.boundingBox = bs; mk(h, this.group); }
   }
-  update(x, z) { const e = Math.min(1, Math.max(0, (U.uSunDir.value.y - .27) / .4)); CAN.value.set(1 + .8 * e, 1 + .75 * e, 1 + .3 * e); for (const n of this.nodes) { if (!n.hi) continue; const ax = Math.abs(n.cx - x), az = Math.abs(n.cz - z), d0 = Math.hypot(Math.max(0, ax - 128), Math.max(0, az - 128)), d1 = Math.hypot(ax + 128, az + 128, 120), st = d1 < B0 ? 1 : d0 > B1 ? 2 : 3; if (n.st === st) continue; n.st = st;
-    n.hi.visible = st !== 2; n.lo.visible = st !== 1; n.lo.material = st === 3 ? this.matF : this.mat; for (const m of n.hi.children) m.material = st === 3 ? this.matN : this.mat; } }
+  /* 먼 타일 16장을 한 덩어리로: 드로콜이 폰에서는 삼각형보다 비싸다 */
+  join(mk) {
+    const B = new Map(); for (const n of this.nodes) { const k = n.i * 9 + n.j; (B.get(k) || B.set(k, []).get(k)).push(n); } this.blocks = [];
+    for (const list of B.values()) { const pos = [], nor = [], am = [], ix = [[], []];
+      for (const n of list) { const g = n.lo.geometry, a = g.attributes, src = g.index.array, map = new Map(); for (const l of [0, 1]) { const [s, c] = g.userData.lv[l + 1]; for (let k = s; k < s + c; k++) { const v = src[k]; let q = map.get(v); if (q === undefined) { map.set(v, q = pos.length / 3); pos.push(a.position.array[v * 3], a.position.array[v * 3 + 1], a.position.array[v * 3 + 2]); nor.push(a.normal.array[v * 3], a.normal.array[v * 3 + 1], a.normal.array[v * 3 + 2]); for (let e = 0; e < 4; e++) am.push(a.aM.array[v * 4 + e]); } ix[l].push(q); } } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aM', new THREE.BufferAttribute(new Uint8Array(am), 4, true)); g.setIndex(ix[0]); addIndex(g, ix[1]); g.computeBoundingSphere(); g.computeBoundingBox();
+      const m = mk(g, this.group), b = { m, list, box: g.boundingBox, far: false, d: 0 }; m.visible = false; useLods(m, () => (b.d > 1700 ? 1 : 0)); this.blocks.push(b); }
+  }
+  update(x, z, cam) { this.hz.update(cam); const nv = this.ver !== this.hz.ver; this.ver = this.hz.ver;
+    for (const b of this.blocks) { b.d = Math.hypot(Math.max(0, b.box.min.x - x, x - b.box.max.x), Math.max(0, b.box.min.z - z, z - b.box.max.z)); const far = b.d > 960; if (far !== b.far) { b.far = b.m.visible = far; for (const n of b.list) { n.st = 0; n.far = far; n.lo.visible = !far; if (n.hi) n.hi.visible = false; } } } if (nv) for (const b of this.blocks) if (b.far) b.m.visible = !this.hz.hides((b.box.min.x + b.box.max.x) / 2, (b.box.min.z + b.box.max.z) / 2, 725, b.box.max.y + 11); if (nv) for (const n of this.nodes) { const o = !n.far && this.hz.hides(n.cx, n.cz, 182, n.top); if (o !== !!n.occ || !n.hi) { n.occ = o; n.st = 0; if (!n.hi) n.lo.visible = !n.far && !o; } }
+    const e = Math.min(1, Math.max(0, (U.uSunDir.value.y - .27) / .4)); CAN.value.set(1 + .8 * e, 1 + .75 * e, 1 + .3 * e); for (const n of this.nodes) { if (!n.hi || n.far) continue; const ax = Math.abs(n.cx - x), az = Math.abs(n.cz - z), d0 = Math.hypot(Math.max(0, ax - 128), Math.max(0, az - 128)), d1 = Math.hypot(ax + 128, az + 128, 120), st = d1 < B0 ? 1 : d0 > B1 ? 2 : 3; if (n.st === st) continue; n.st = st;
+    n.hi.visible = st !== 2 && !n.occ; n.lo.visible = st !== 1 && !n.occ; n.lo.material = st === 3 ? this.matF : this.mat; for (const m of n.hi.children) m.material = st === 3 ? this.matN : this.mat; } }
 }

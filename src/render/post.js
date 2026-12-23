@@ -9,7 +9,7 @@ export class Post {
     this.quad.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); this.quad.geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
     this.scene = new THREE.Scene(); this.scene.add(this.quad); this.cam = new THREE.Camera();
     const o = { type: THREE.HalfFloatType, depthBuffer: false };
-    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples }); this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples }); U.uCv.value = samples ? 0 : 1; this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.a = new THREE.WebGLRenderTarget(4, 4, o); this.b = new THREE.WebGLRenderTarget(4, 4, o); this.c = new THREE.WebGLRenderTarget(4, 4, o); this.d = new THREE.WebGLRenderTarget(4, 4, o);
     this.h = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, o)); this.hi = 0; this.reset = true; this.fr = 0; this.PV = new THREE.Matrix4(); this.prev = new THREE.Matrix4(); this.M = new THREE.Matrix4(); this.overlay = new THREE.Scene(); this.blurOn = true;
     const m = (u, f) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: 'varying vec2 vUv;' + f, depthTest: false, depthWrite: false });
@@ -53,6 +53,7 @@ export class Post {
   }
   inner(w, h) { this.main.setSize(w, h); this.iw = w; this.ih = h; } // 화면 해상도와 누적 화면은 그대로라 바뀌는 순간이 보이지 않는다
   size(w, h, iw = w, ih = h) { this.inner(iw, ih); for (const t of this.h) t.setSize(w, h); this.reset = true; const q = (t, k) => t.setSize(Math.max(2, w >> k), Math.max(2, h >> k)); q(this.a, 2); q(this.b, 2); q(this.c, 3); q(this.d, 3); this.w = w; this.h_ = h; this.comp.uniforms.res.value.set(w, h); }
+  aa(n) { if (this.main.samples === n) return; this.main.samples = n; this.main.dispose(); U.uCv.value = n ? 0 : 1; }
   pass(m, target) { this.quad.material = m; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
   render(scene, camera, atm, dt = 1 / 60) {
     const r = this.r, P = camera.projectionMatrix, e = P.elements, e8 = e[8], e9 = e[9], H = (i, b) => { let f = 1, v = 0; while (i > 0) { f /= b; v += f * (i % b); i = Math.floor(i / b); } return v - .5; };
