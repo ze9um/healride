@@ -19,7 +19,7 @@ export class Director {
   pick() {
     const { ride: r } = this.G; sectionWeights(r.s, w); const R = openness(r.s, 1), L = openness(r.s, -1), side = R >= L ? 1 : -1, open = Math.max(R, L), wood = w[0] > .5 || open < .45; this.open = { R, L };
     const C = []; const add = (k, p, o) => { if (this.last[0] !== k) C.push([k, p * (this.last.includes(k) ? .4 : 1) * (o.fp && this.shot?.fp ? .12 : 1), o]); }; // 같은 장면과 1인칭이 이어지지 않게
-    /* yaw가 음수면 오른쪽을 본다. 라이더가 오른쪽 차로에 있어 왼쪽을 볼 때는 카메라가 길가로 나가므로 덜 돌린다 */ const wide = side > 0 ? 1.05 : .72;
+    /* yaw가 음수면 오른쪽을 본다. 라이더가 오른쪽 차로에 있어 왼쪽을 볼 때는 카메라가 길가로 나가므로 덜 돌린다 */ const wide = side > 0 ? 1.05 : .55;
     add('follow', 1, { len: 15, yaw: [side * .12, -side * .16], zoom: [1.15, .95] });
     add('drift', 1, { len: 20, yaw: [side * .3, -side * wide * .75], pitch: [0, -.02], zoom: [1.25, 1.05] });
     if (!wood) { add('vista', 2.4 * open, { len: 22, yaw: [-side * .25, -side * wide], pitch: [.02, .07], zoom: [1.35, 1.7] }); add('gaze', 2 * open, { fp: 1, len: 19, yaw: [0, -side * 1.0], pitch: [.2, .34], back: 1 }); add('crane', 1.3, { len: 20, yaw: [side * .35, -side * .3], pitch: [-.1, -.3], zoom: [1.5, 3.1] }); }
