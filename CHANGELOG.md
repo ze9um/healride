@@ -2,6 +2,16 @@
 
 버전 규칙: 기능이나 코스가 늘면 가운데 숫자를(0.5 → 0.6), 고치거나 다듬기만 하면 끝 숫자를(0.5.0 → 0.5.1) 올립니다.
 
+## 0.5.1 (2026-12-23)
+
+- 휴대폰에서 그리는 양을 구간에 따라 약 20~30% 줄였습니다. 화면 모습은 그대로입니다
+- 언덕에 가린 먼 도로는 그리지 않습니다 (PC 포함)
+
+English:
+
+- Phones draw about 20-30% less per frame, with no visible change
+- Distant roads hidden behind hills are no longer drawn (desktop too)
+
 ## 0.5.0 (2026-12-23) - 첫 공개
 
 _First public release_
