@@ -22,3 +22,17 @@ export class FarShade {
     const r = this.r, old = r.getRenderTarget(), oa = r.getClearAlpha(); r.getClearColor(this.c); r.setClearColor(0, 0); r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.cam); r.setRenderTarget(old); r.setClearColor(this.c, oa); U.uFS1.value.set(.5 / RF, F.x, F.y, F.z); return true;
   }
 }
+
+/** 자전거 전용 그림자 지도. 자전거와 함께 움직이므로 달려도 윤곽이 칸에 걸려 떨리지 않는다 */
+const BR = 1.3, BN = 160;
+export class BikeShade {
+  constructor(renderer) { this.r = renderer; this.rt = new THREE.WebGLRenderTarget(BN, BN, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; this.cam = new THREE.Camera(); this.c = new THREE.Color(); this.v = new THREE.Vector3(); U.tBS.value = this.rt.texture; }
+  update(root, m) {
+    if (!m) return; if (this.scene.children[0] !== m) { this.scene.clear(); this.scene.add(m); } const u = m.material.uniforms, X = u.X.value, Y = u.Y.value, Z = u.Z.value, C = u.C.value; U.basis.extractBasis(X, Y, Z); this.v.copy(root.position); this.v.y += .85; C.set(X.dot(this.v), Y.dot(this.v), Z.dot(this.v)); m.matrixWorld.copy(root.matrixWorld); U.uBS.value.set(C.x, C.y, .5 / BR, C.z);
+    const r = this.r, old = r.getRenderTarget(), oa = r.getClearAlpha(); r.getClearColor(this.c); r.setClearColor(0, 0); r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.cam); r.setRenderTarget(old); r.setClearColor(this.c, oa);
+  }
+}
+/** 그림자용으로 묶은 부품을 태양 쪽에서 본 높이로 그리는 재질. uB는 부품마다의 관절 행렬 */
+export const bikeShadeMat = (uB, n) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uB, X: { value: new THREE.Vector3() }, Y: { value: new THREE.Vector3() }, Z: { value: new THREE.Vector3() }, C: { value: new THREE.Vector3() } },
+  vertexShader: `attribute float aB; uniform mat4 uB[${n}]; uniform vec3 X, Y, Z, C; varying float vZ; void main(){ vec3 p = (modelMatrix*(uB[int(aB + .5)]*vec4(position, 1.))).xyz; vZ = dot(p, Z) - C.z; gl_Position = vec4((dot(p, X) - C.x)/${BR}, (dot(p, Y) - C.y)/${BR}, -vZ/4., 1.); }`,
+  fragmentShader: 'varying float vZ; void main(){ gl_FragColor = vec4(1., vZ/8. + .5, 0., 1.); }' });

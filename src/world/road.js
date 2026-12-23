@@ -16,7 +16,7 @@ export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 
     Object.assign(sh.uniforms, { uTg: S.uTg, uSnow: U.uSnow, uFall: U.uFall, tA: { value: T.asphalt }, tAn: { value: T.asphalt_n }, tK: { value: T.roadmask }, tG: { value: T.grass }, tD: { value: T.grass_dry }, tS: { value: T.dirt }, tV: { value: T.gravel }, tN: { value: T.noise } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aR; attribute float aJ; varying float vJ; varying vec4 vR; varying vec3 vW; varying vec3 vT; attribute vec3 aT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vR = aR; vJ = aJ; vW = position; vT = mat3(viewMatrix)*aT;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vR; varying float vJ; varying vec3 vW; varying vec3 vT; uniform sampler2D tA,tAn,tK,tG,tD,tS,tV,tN; uniform float uWet, uRain, uSnow, uFall; uniform vec4 uTg; vec3 gN; float gRo, gPud;
+      varying vec4 vR; varying float vJ; varying vec3 vW; varying vec3 vT; uniform sampler2D tA,tAn,tK,tG,tD,tS,tV,tN; uniform float uWet, uRain, uSnow, uFall; uniform vec4 uTg; vec3 gN; float gRo, gPud, gVg;
       float band(float x, float c, float w){ float a = fwidth(x)*.75+.004; return smoothstep(w+a, w-a, abs(x-c)); }`)
       .replace('#include <lights_pars_begin>', `vec2 ripple(vec2 p){ vec2 r = vec2(0.); for(int i=0;i<2;i++){ vec2 q = p*(i==0?3.1:4.3)+float(i)*7.3, c = floor(q), f = fract(q)-.5; float h = fract(sin(dot(c,vec2(12.99,78.23)))*43758.5), t = fract(uTime*1.3+h); vec2 o = f - (vec2(fract(h*17.),fract(h*31.))-.5)*.4; float d = length(o); r += o/max(d,.01)*sin((d-t*.45)*42.)*smoothstep(.09,.0,abs(d-t*.45))*(1.-t); } return r; }
 #include <lights_pars_begin>`)
@@ -38,17 +38,20 @@ export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 
         float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
         as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, whi*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
         // 길가 흙·풀 침범
-        float ae = min(al, mix(9., oj, mth)); float ed = ae + (nz.r-.5)*.55 + (texture2D(tN,p*.13).g-.5)*.3; vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.35,1.2,1.); vec3 gv = mix(texture2D(tV, p*1.7).rgb, vec3(.17,.155,.13), .55);
+        float ae = min(al, mix(9., oj, mth)); float ed = 0., vg = 0.; vec3 col = as;
+        if(ae > 2.75){ // 길섶 재질은 길섶에서만 읽는다. 화면을 가장 넓게 덮는 아스팔트가 가벼워진다
+        ed = ae + (nz.r-.5)*.55 + (texture2D(tN,p*.13).g-.5)*.3; vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.35,1.2,1.); as = mix(as, soil*.62, smoothstep(3.25,3.6,ed)*.55*(1.-vR.w)); vg = smoothstep(3.56,3.66, ae + (nz.g-.5)*.22); col = as;
+        if(vg > 0.){ vec3 gv = mix(texture2D(tV, p*1.7).rgb, vec3(.17,.155,.13), .55);
         vec3 g1 = texture2D(tG, p*.37).rgb, g2 = texture2D(tD, p*.29+.3).rgb; vec3 gr = mix(g1*vec3(1.35,1.12,.9), g2*vec3(1.75,1.55,1.05), smoothstep(.36,.62, nz.r*.6+nt.g*.4)); vec3 g3 = texture2D(tG, p*.043).rgb; gr = mix(gr, gr*(.55+g3*2.4), .45); gr *= .78+.5*nt.r; gr = mix(gr, dot(gr, vec3(.42))*uTg.rgb, uTg.w);
-        vec3 verge = mix(mix(soil*vec3(1.1,1.12,1.1), gv, .6), gr, smoothstep(3.95,4.75,ed)); float vg = smoothstep(3.56,3.66, ae + (nz.g-.5)*.22) ;
+        vec3 verge = mix(mix(soil*vec3(1.1,1.12,1.1), gv, .6), gr, smoothstep(3.95,4.75,ed));
         vec3 conc = vec3(.36,.35,.325)*(.75+.5*nz.r)*(.85+.3*mk2.b); // 다리 상판 연석
-        verge = mix(verge, conc, vR.w); as = mix(as, soil*.62, smoothstep(3.25,3.6,ed)*.55*(1.-vR.w)); 
-        vec3 col = mix(as, verge, vg); gN = (texture2D(tAn, uv*.5).rgb*2.-1.)*vec3(1.,1.,1.); gN.xy *= .75*(1.-vg)*smoothstep(45.,8.,dist); gN.xy -= vec2(dFdx(crack),dFdy(crack))*.0; gRo = mix(gRo, 1., vg);
+        verge = mix(verge, conc, vR.w); col = mix(as, verge, vg); } }
+        gN = vec3(0.,0.,1.); if(dist < 45.){ gN = texture2D(tAn, uv*.5).rgb*2.-1.; gN.xy *= .75*(1.-vg)*smoothstep(45.,8.,dist); } gRo = mix(gRo, 1., vg);
         // 젖은 노면: 바퀴 자국과 낮은 곳에 물이 고인다
         gPud = 0.; if(uWet > .01){ float low = texture2D(tN, uv*vec2(.11,.05)+.13).r*.6 + texture2D(tN, uv*vec2(.31,.17)).g*.4; float pd = smoothstep(.50,.64, low + .10*wt)*(1.-vg); gPud = uWet*mix(.38, 1., pd)*(1.-vg); col *= mix(1., mix(.62,.50,pd), uWet*(1.-vg*.45)); gN.xy *= 1.-.85*pd*uWet; float rk = uRain*(1.-smoothstep(9.,20.,dist)); if(rk > .01) gN.xy += ripple(p)*rk*.16*(.35+pd); }
         if(uSnow > .01){ float n = nz.r*.5 + texture2D(tN,p*.13).g*.35 + nz.b*.15, bank = smoothstep(3.15, 4.1, ae + (n-.5)*1.5)*mix(1., .8, vR.w), dust = uFall*(1.-.88*clamp(wt,0.,1.))*smoothstep(.34,.62, n + .10*exp(-pow(l/.5,2.)) + .1*smoothstep(2.4,3.2,al)); float sn = max(uSnow*bank*(.72+.5*n), dust*.62); col = mix(col, vec3(.74,.78,.84)*(.93+.1*n), clamp(sn,0.,.96)); gRo = mix(gRo, .95, sn); } // 길섶에 쌓인 눈과 노면의 얇은 눈
-        diffuseColor.rgb = col; }`)
-      .replace('#include <opaque_fragment>', `if(gPud > .01){ vec3 Vw = normalize(vAtm*mat3(viewMatrix)), Nw = normalize(mix(vec3(0.,1.,0.), normal*mat3(viewMatrix), .55)); float cv = max(dot(-Vw,Nw),0.); vec3 Rw = reflect(Vw,Nw); Rw.y = abs(Rw.y)+.02; vec3 sk = skyBase(normalize(Rw)); sk = mix(sk*.42, sk, smoothstep(.10,.40,Rw.y)); outgoingLight = mix(outgoingLight, sk, gPud*(.03+.72*pow(1.-cv,4.2))); }
+        diffuseColor.rgb = col; gVg = vg; }`)
+      .replace('#include <opaque_fragment>', `outgoingLight -= totalSpecular*gVg*(1.-gPud); /* 풀밭은 번들거리지 않는다. 옆 땅과 밝기가 이어진다 */ if(gPud > .01){ vec3 Vw = normalize(vAtm*mat3(viewMatrix)), Nw = normalize(mix(vec3(0.,1.,0.), normal*mat3(viewMatrix), .55)); float cv = max(dot(-Vw,Nw),0.); vec3 Rw = reflect(Vw,Nw); Rw.y = abs(Rw.y)+.02; vec3 sk = skyBase(normalize(Rw)); sk = mix(sk*.42, sk, smoothstep(.10,.40,Rw.y)); outgoingLight = mix(outgoingLight, sk, gPud*(.03+.72*pow(1.-cv,4.2))); }
       #include <opaque_fragment>`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRo;')
       .replace('#include <normal_fragment_maps>', '{ vec3 t = normalize(vT), b = normalize(cross(t, normal)); normal = normalize(normal*max(gN.z,.3) + b*gN.x + t*gN.y); }');

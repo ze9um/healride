@@ -1,14 +1,17 @@
 // 하늘색·대기 원근·바람을 모든 재질이 공유한다.
+import { PHONE } from '../core/phone.js';
 import * as THREE from 'three';
 import { SEASONS } from '../world/season.js';
 // 가까운 그림자맵이 끝나는 곳부터 먼 나무 그림자 지도(shade.js)로 서서히 넘어간다
-THREE.ShaderChunk.shadowmap_pars_fragment = `uniform sampler2D tFS; uniform vec4 uFS0, uFS1;
+THREE.ShaderChunk.shadowmap_pars_fragment = `uniform sampler2D tFS, tBS; uniform vec4 uFS0, uFS1, uBS;
+float bikeShade(vec3 sc){ vec3 l = vec3((sc.xy*2.-1.)*uFS0.x + uFS0.yz, uFS0.w + 219. - sc.z*419.); vec2 uv = (l.xy - uBS.xy)*uBS.z + .5; if(max(abs(uv.x-.5), abs(uv.y-.5)) > .49) return 1.;
+  float a = 0.; for(int i=0;i<5;i++){ vec2 o = i==0 ? vec2(0.) : i==1 ? vec2(.012,.005) : i==2 ? vec2(-.005,.012) : i==3 ? vec2(-.012,-.005) : vec2(.005,-.012); vec2 q = textureLod(tBS, uv+o, 0.).rg; a += q.r*smoothstep(.03, .08, (q.g/max(q.r,.01)-.5)*8. + uBS.w - l.z); } return 1. - a*.2; }
 float farShade(vec3 sc){ vec3 l = vec3((sc.xy*2.-1.)*uFS0.x + uFS0.yz, uFS0.w + 219. - sc.z*419.); vec2 uv = (l.xy - uFS1.yz)*uFS1.x + .5, e = abs(uv - .5); float k = 1. - smoothstep(.40, .5, max(e.x, e.y)); if(k <= 0.) return 1.;
   vec2 q = textureLod(tFS, uv, 0.).rg; return 1. - k*.86*q.r*smoothstep(.0, 3., q.g/max(q.r,.01)*400. + uFS1.w - l.z); }
-` + THREE.ShaderChunk.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );', 'vec2 fdE = abs( shadowCoord.xy - 0.5 ); float fdK = smoothstep( 0.36, 0.48, max( fdE.x, fdE.y ) ); if ( fdK > 0.0 ) shadow = mix( shadow, farShade( shadowCoord.xyz ), fdK ); return mix( 1.0, shadow, shadowIntensity );');
+` + THREE.ShaderChunk.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );', 'shadow *= bikeShade( shadowCoord.xyz ); vec2 fdE = abs( shadowCoord.xy - 0.5 ); float fdK = smoothstep( 0.36, 0.48, max( fdE.x, fdE.y ) ); if ( fdK > 0.0 ) shadow = mix( shadow, farShade( shadowCoord.xyz ), fdK ); return mix( 1.0, shadow, shadowIntensity );');
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 export const U = {
-  tFS: { value: null }, uFS0: { value: new THREE.Vector4(1, 0, 0, 0) }, uFS1: { value: new THREE.Vector4(1, 1e6, 0, 0) }, basis: new THREE.Matrix4(), uDi: { value: 0 }, uCv: { value: 0 },
+  tFS: { value: null }, tBS: { value: null }, uBS: { value: new THREE.Vector4(0, 0, 0, 0) }, uFS0: { value: new THREE.Vector4(1, 0, 0, 0) }, uFS1: { value: new THREE.Vector4(1, 1e6, 0, 0) }, basis: new THREE.Matrix4(), uDi: { value: 0 }, uCv: { value: 0 },
   uTime: { value: 0 }, uSunDir: { value: v3(0, 1, 0) }, uSunGlow: { value: v3(1, 1, 1) }, uHorizon: { value: v3(1, 1, 1) }, uZenith: { value: v3(1, 1, 1) },
   uFog: { value: new THREE.Vector4(.0006, .004, .012, 0) }, // 기본 농도, 저층 안개 농도, 저층 감쇠, 기준 높이
   uSunLight: { value: v3(1, 1, 1) }, uAmb: { value: v3(1, 1, 1) }, uGlowAmt: { value: 1 }, uWind: { value: 1 }, uWet: { value: 0 }, uRain: { value: 0 }, uFall: { value: 0 }, uSnow: { value: 0 }, uClouds: { value: new THREE.Vector4(.45, 1, 1, 1) }, uCloudDark: { value: v3(.6, .65, .75) },
@@ -42,7 +45,7 @@ const skyU = ['uSunDir', 'uSunGlow', 'uHorizon', 'uZenith', 'uFog', 'uGlowAmt'];
 export function hook(mat, mod, key = '', rider = false) {
   mat.fog = false;
   mat.onBeforeCompile = (sh, renderer) => {
-    for (const k of skyU) sh.uniforms[k] = U[k]; sh.uniforms.tFS = U.tFS; sh.uniforms.uFS0 = U.uFS0; sh.uniforms.uFS1 = U.uFS1; sh.uniforms.uDi = U.uDi; sh.uniforms.uTime = U.uTime; sh.uniforms.uWind = U.uWind; sh.uniforms.uWet = U.uWet; sh.uniforms.uRain = U.uRain; sh.uniforms.uSunLight = U.uSunLight; sh.uniforms.uAmb = U.uAmb;
+    for (const k of skyU) sh.uniforms[k] = U[k]; sh.uniforms.tFS = U.tFS; sh.uniforms.tBS = U.tBS; sh.uniforms.uBS = U.uBS; sh.uniforms.uFS0 = U.uFS0; sh.uniforms.uFS1 = U.uFS1; sh.uniforms.uDi = U.uDi; sh.uniforms.uTime = U.uTime; sh.uniforms.uWind = U.uWind; sh.uniforms.uWet = U.uWet; sh.uniforms.uRain = U.uRain; sh.uniforms.uSunLight = U.uSunLight; sh.uniforms.uAmb = U.uAmb;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAtm; uniform float uTime, uWind;')
       .replace('#include <fog_vertex>', '#include <fog_vertex>\n vAtm = mvPosition.xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAtm; uniform float uTime, uDi; uniform vec3 uSunLight, uAmb;\nfloat ditherT(){ return fract(52.98*fract(dot(gl_FragCoord.xy + uDi, vec2(.0671,.00583)))); }\n' + SKY_GLSL)
@@ -85,7 +88,7 @@ const base = (t) => [t.az, t.el, ...t.sun, ...t.glow, ...t.horizon, ...t.zenith,
 
 export class Atmosphere {
   constructor(scene, renderer) {
-    this.scene = scene; this.renderer = renderer;
+    this.scene = scene; this.renderer = renderer; this.shEvery = PHONE ? 3 : 1; renderer.shadowMap.autoUpdate = false;
     this.sun = new THREE.DirectionalLight(0xffffff, 1); this.sun.castShadow = true;
     const sh = this.sun.shadow; this.res = Math.min(1024, renderer.capabilities.maxTextureSize); sh.mapSize.set(this.res, this.res); sh.camera.near = 1; sh.camera.far = 420; this.R = 32; sh.camera.left = sh.camera.bottom = -this.R; sh.camera.right = sh.camera.top = this.R; sh.bias = -.0001; sh.normalBias = .04; sh.radius = 1; sh.intensity = .87;
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); scene.add(this.sun, this.sun.target, this.hemi);
@@ -123,9 +126,12 @@ export class Atmosphere {
     U.uCloudDark.value.copy(U.uHorizon.value).multiplyScalar(.62 + .24 * c[29]).addScaledVector(U.uZenith.value, .25);
     this.sun.color.setRGB(c[2], c[3], c[4]); this.sun.intensity = 1; this.hemi.color.setRGB(c[14], c[15], c[16]); this.hemi.groundColor.setRGB(c[17], c[18], c[19]); this.hemi.intensity = 1.9;
     // 그림자 영역: 시선 앞쪽으로 밀고 텍셀에 맞춰 떨림을 없앤다
+    U.uDi.value = (U.uDi.value + 5.588238) % 357.6; const sm = this.renderer.shadowMap, far = Math.hypot(focus.x - (this.shX ?? 1e9), focus.z - (this.shZ ?? 1e9)) > 2.5; this.shN = (this.shN ?? 0) + 1;
+    // 나무와 소품의 그림자는 거의 그대로라 폰에서는 세 프레임에 한 번만 다시 그린다. 자전거 그림자는 따로 매번 그린다
+    if (!this.shOff && (far || this.shN >= this.shEvery)) { this.shN = 0; this.shX = focus.x; this.shZ = focus.z; sm.needsUpdate = true;
     const s = U.uSunDir.value, t = this.sun.target.position, off = this.R * .62; t.set(focus.x + dirX * off, focus.y, focus.z + dirZ * off);
-    const cam = this.sun.shadow.camera, q = new THREE.Matrix4().lookAt(s, v3(0, 0, 0), v3(0, 1, 0)), inv = q.clone().invert(), tx = 2 * this.R / this.res; t.applyMatrix4(inv); t.x = Math.round(t.x / tx) * tx; t.y = Math.round(t.y / tx) * tx; U.uFS0.value.set(this.R, t.x, t.y, t.z); U.basis.copy(q); U.uDi.value = (U.uDi.value + 5.588238) % 357.6; t.applyMatrix4(q);
-    this.sun.position.copy(t).addScaledVector(s, 220);
+    const cam = this.sun.shadow.camera, q = new THREE.Matrix4().lookAt(s, v3(0, 0, 0), v3(0, 1, 0)), inv = q.clone().invert(), tx = 2 * this.R / this.res; t.applyMatrix4(inv); t.x = Math.round(t.x / tx) * tx; t.y = Math.round(t.y / tx) * tx; U.uFS0.value.set(this.R, t.x, t.y, t.z); U.basis.copy(q); t.applyMatrix4(q);
+    this.sun.position.copy(t).addScaledVector(s, 220); }
     this.envAge += dt; if (this.dirty || (moving > .02 && this.envAge > .7)) { this.dirty = moving > .02; this.envAge = 0; const old = this.env; this.env = this.pmrem.fromScene(this.envScene, .02, .1, 200); for (const m of this.envUsers) { m.envMap = this.env.texture; } if (old) old.dispose(); }
   }
 }

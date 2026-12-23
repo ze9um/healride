@@ -100,6 +100,10 @@ const S = {
   // 말매미: 한낮 가로수의 "쏴—" 하는 합창
   loopMalmae(sr, R) { const T = 12, p = new Pad(sr, T); for (let c = 0; c < 6; c++) for (let t = -2 + c * .63; t < T; t += 3.8) { const s = Math.max(0, t), d = Math.min(T, t + 4.6) - s; if (d > .5) p.noise(s, d, 5300 + c * 330, 5, .8, { am: [150 + c * 13, .35], a: Math.min(1.1, d * .45), r: Math.min(1.3, d * .45) }, R); } return p.done(.6); },
   // 우산·헬멧·잎에 떨어지는 굵은 빗방울
+  // 잎이 서로 스치는 소리: 고른 바람 소리가 아니라 작은 부딪힘이 불규칙하게 모인 것
+  loopLeaves(sr, R) { const T = 13, p = new Pad(sr, T), tick = (t, a) => p.noise(((t % T) + T) % T * (1 - .04 / T), .006 + R() * R() * .03, 2200 + R() * 4200, .8 + R() * 1.4, a * (.15 + R() * R()), { a: .001, r: .008 }, R); for (let i = 0; i < 700; i++) tick(R() * T, .5); for (let k = 0; k < 17; k++) { const t0 = R() * T, n = 10 + R() * 30; for (let i = 0; i < n; i++) tick(t0 + (R() + R()) * (.2 + R() * .5), .9); } return p.done(.6); },
+  // 여울: 자갈 사이에서 공기 방울이 튀는 높고 낮은 울림
+  loopStream(sr, R) { const T = 12, p = new Pad(sr, T); for (let i = 0; i < 1500; i++) { const f = 320 * Math.pow(6, R() * R()), d = Math.min(.09, 9 / f + .008 + R() * .02), up = 1.04 + R() * .3, a = (.12 + R() * R() * .9) * Math.sqrt(500 / f); p.tone(R() * (T - .1), d, (u) => f * (1 + (up - 1) * u), a, { a: .002, r: .008, shape: (u) => Math.exp(-u * 3.2) }, R); } return p.done(.6); },
   loopDrops(sr, R) { const T = 9, p = new Pad(sr, T); for (let i = 0; i < 430; i++) { const f = 900 + R() * R() * 5200; p.noise(R() * (T - .05), .012 + R() * .02, f, 1.6, .15 + R() * R() * .9, { a: .001, r: .012 }, R); } return p.done(.7); },
   // 논 너머 경운기: "통통통통"
   loopTractor(sr, R) { const hz = 7.5, n = 60, T = n / hz, p = new Pad(sr, T); for (let i = 0; i < n; i++) { const t = i / hz, g = .85 + R() * .15; p.tone(t, .10, (u) => 118 - 48 * u, g, { h: [1, .5, .25], a: .003, r: .06 }).noise(t, .05, 380, 1.4, .8 * g, { r: .035 }, R).noise(t + .066, .03, 1300, 2, .16, { r: .02 }, R); } return p.done(.8); },

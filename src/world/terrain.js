@@ -1,5 +1,6 @@
 // 지형 타일: 도로 근처 2 m, 중간 4 m, 원경 8 m, 외곽 산맥 링
 import * as THREE from 'three';
+import { PHONE } from '../core/phone.js';
 import { addIndex, useLods } from '../render/lod.js';
 import { height, mask, field, WORLD, PAD } from './route.js';
 import { hook, U } from '../render/atmosphere.js';
@@ -15,7 +16,7 @@ vec3 cropColor(float r){ // 벼 익은 정도와 밭 종류
   if(uSea.w > .5) return r > .74 ? (r > .87 ? vec3(.16,.21,.09) : vec3(.24,.175,.11)) : vec3(.36,.285,.165); // 겨울: 벼 그루터기, 월동 채소
   if(r > .74) return r > .87 ? vec3(.17,.27,.07) : vec3(.30,.215,.12);
   return gold; }`;
-const B0 = 250, B1 = 292; // 성긴 타일과 촘촘한 타일이 점묘로 섞이는 거리
+const B0 = PHONE ? 120 : 250, B1 = PHONE ? 150 : 292; // 성긴 타일과 촘촘한 타일이 점묘로 섞이는 거리
 export const CAN = { value: new THREE.Vector3(1, 1, 1) }; // 먼 숲 지형 색을 나무 판 색에 맞추는 배율
 export function terrainMaterial(k = 0) {
   const m = new THREE.MeshLambertMaterial({ color: 0xffffff });

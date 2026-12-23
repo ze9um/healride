@@ -1,5 +1,6 @@
 // 카메라 주변 풀·벼·코스모스·억새. 16 m 청크 단위로 생성해 캐시한다.
 import * as THREE from 'three';
+import { PHONE } from '../core/phone.js';
 import { onBallast, underRail, ground, height, mask, nearRoad, paddyAt, onBridge, sectionWeights } from './route.js';
 import { hook, U, WIND_GLSL } from '../render/atmosphere.js';
 import { LEAF_RE } from './trees.js';
@@ -8,7 +9,7 @@ import { rng, hash2, snoise, smooth } from '../core/noise.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 class Clump { constructor() { this.p = []; this.n = []; this.c = []; this.i = []; }
-  blade(x, z, h, w, az, lean, col, tip, seg = 3, y0 = 0) { const b = this.p.length / 3, dx = Math.cos(az), dz = Math.sin(az); for (let k = 0; k <= seg; k++) { const t = k / seg, o = lean * t * t * h, y = y0 + h * t * (1 - .25 * lean * t), ww = w * (1 - t * t * .92) * .5; for (const s of k === seg ? [0] : [-1, 1]) { this.p.push(x + dx * o - dz * s * ww, y, z + dz * o + dx * s * ww); this.n.push(dx * .25 - dz * s * .35, .9, dz * .25 + dx * s * .35); const m = (.32 + .68 * t); this.c.push((col[0] + (tip[0] - col[0]) * t) * m, (col[1] + (tip[1] - col[1]) * t) * m, (col[2] + (tip[2] - col[2]) * t) * m, t); } }
+  blade(x, z, h, w, az, lean, col, tip, seg = 3, y0 = 0) { if (PHONE && seg > 2) seg--; const b = this.p.length / 3, dx = Math.cos(az), dz = Math.sin(az); for (let k = 0; k <= seg; k++) { const t = k / seg, o = lean * t * t * h, y = y0 + h * t * (1 - .25 * lean * t), ww = w * (1 - t * t * .92) * .5; for (const s of k === seg ? [0] : [-1, 1]) { this.p.push(x + dx * o - dz * s * ww, y, z + dz * o + dx * s * ww); this.n.push(dx * .25 - dz * s * .35, .9, dz * .25 + dx * s * .35); const m = (.32 + .68 * t); this.c.push((col[0] + (tip[0] - col[0]) * t) * m, (col[1] + (tip[1] - col[1]) * t) * m, (col[2] + (tip[2] - col[2]) * t) * m, t); } }
     for (let k = 0; k < seg; k++) { const a = b + k * 2; if (k === seg - 1) this.i.push(a, a + 1, a + 2); else this.i.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
   tri(a, b, c, n, col, t = 1) { const k = this.p.length / 3; for (const q of [a, b, c]) { this.p.push(q.x, q.y, q.z); this.n.push(n.x, n.y, n.z); this.c.push(...col, t); } this.i.push(k, k + 1, k + 2); }
   geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(this.c, 4)); g.setIndex(this.i); return g; } }

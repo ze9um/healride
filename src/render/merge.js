@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { hook } from './atmosphere.js';
 import { addLevel, useLods } from './lod.js';
-export const uber = () => hook(new THREE.MeshStandardMaterial({ envMapIntensity: .7, vertexColors: true }), (sh) => {
+export const uber = (mod, key = '') => hook(new THREE.MeshStandardMaterial({ envMapIntensity: .7, vertexColors: true }), (sh) => {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRM; varying vec3 vRM;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRM = aRM;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRM;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;').replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('irradiance += getIBLIrradiance( geometryNormal );', 'irradiance += vRM.z*getIBLIrradiance( geometryNormal );').replace('radiance += iblRadiance;', 'radiance += vRM.z*iblRadiance;'));
-}, 'bkMerged', true);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRM;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;').replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('irradiance += getIBLIrradiance( geometryNormal );', 'irradiance += vRM.z*getIBLIrradiance( geometryNormal );').replace('radiance += iblRadiance;', 'radiance += vRM.z*iblRadiance;')); mod?.(sh);
+}, 'bkMerged' + key, true);
 const plain = (o, keep) => { const m = o.material; return o.isMesh && !o.isInstancedMesh && !o.children.length && !o.name && o.visible && !keep.has(o) && m.userData?.plain && !m.map && !m.transparent && !m.emissive.getHex(); };
 /** mats: { [THREE.FrontSide], [THREE.DoubleSide] } 합친 메쉬가 쓸 재질. near(): 원래 정밀도로 그릴지 */
 export function mergeParts(root, mats, keep, near) {
@@ -13,8 +13,8 @@ export function mergeParts(root, mats, keep, near) {
   for (const par of parents) for (const side of [THREE.FrontSide, THREE.DoubleSide]) {
     const list = par.children.filter((o) => plain(o, keep) && o.material.side === side); if (list.length < 2) continue;
     const parts = []; let nv = 0; const seg = [0, 0, 0, 0];
-    for (const o of list) { const g = o.geometry, n = g.attributes.position.count; if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i)); if (!g.userData.lv && g.index.count >= 2400) { addLevel(g, .0065); addLevel(g, .024, false); addLevel(g, .0105); } g.computeBoundingSphere(); o.updateMatrix();
-      const lv = g.userData.lv || [[0, g.index.count]], small = !o.castShadow || g.boundingSphere.radius < .03, r = [lv[0], lv[1] || lv[0], small ? [0, 0] : lv[2] || lv[0], lv[3] || lv[1] || lv[0]]; /* 화면용 원본·3인칭, 그림자용, 폰 3인칭 */ r.forEach((x, k) => { seg[k] += x[1]; }); parts.push({ o, g, n, r, v0: nv }); nv += n; }
+    for (const o of list) { const g = o.geometry, n = g.attributes.position.count; if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i)); if (!g.userData.lv && g.index.count >= 2400) { addLevel(g, .0065); addLevel(g, .024, false); addLevel(g, .015); } g.computeBoundingSphere(); o.updateMatrix();
+      const lv = g.userData.lv || [[0, g.index.count]], small = !(o.userData.cs ?? o.castShadow) || g.boundingSphere.radius < .03, r = [lv[0], lv[1] || lv[0], small ? [0, 0] : lv[2] || lv[0], lv[3] || lv[1] || lv[0]]; /* 화면용 원본·3인칭, 그림자용, 폰 3인칭 */ r.forEach((x, k) => { seg[k] += x[1]; }); parts.push({ o, g, n, r, v0: nv }); nv += n; }
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 3), R = new Float32Array(nv * 3), I = new Uint32Array(seg[0] + seg[1] + seg[2] + seg[3]), at = [0, seg[0], seg[0] + seg[1], seg[0] + seg[1] + seg[2]], v = new THREE.Vector3(), nm = new THREE.Matrix3();
     for (const { o, g, n, r, v0 } of parts) { const m = o.material, p = g.attributes.position, q = g.attributes.normal, c = m.vertexColors && g.attributes.color, flip = o.matrix.determinant() < 0, e = m.userData.env ? m.envMapIntensity / .7 : 0; nm.getNormalMatrix(o.matrix);
       for (let i = 0; i < n; i++) { const k = (v0 + i) * 3; v.fromBufferAttribute(p, i).applyMatrix4(o.matrix).toArray(P, k); v.fromBufferAttribute(q, i).applyMatrix3(nm).normalize().toArray(N, k); C[k] = m.color.r * (c ? c.getX(i) : 1); C[k + 1] = m.color.g * (c ? c.getY(i) : 1); C[k + 2] = m.color.b * (c ? c.getZ(i) : 1); R[k] = m.roughness; R[k + 1] = m.metalness; R[k + 2] = e; }

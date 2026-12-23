@@ -1,5 +1,6 @@
 // 에어로 카본 로드 자전거. 앞은 -z, 원점은 두 바퀴 접지점의 가운데
 import * as THREE from 'three';
+import { rig } from '../render/rig.js';
 import { addLevel, useLods } from '../render/lod.js';
 import { mergeParts, uber } from '../render/merge.js';
 import { hook } from '../render/atmosphere.js';
@@ -19,7 +20,7 @@ function loft(st, rings = 20, seg = 18) {
 function cog(r, teeth, inner, depth) { const s = new THREE.Shape(); for (let i = 0; i < teeth; i++) for (const [o, h] of [[.0, 0], [.28, 0], [.42, .0045], [.62, .0045], [.78, 0]]) { const a = (i + o) / teeth * 6.28319, R = r + h; i || o ? s.lineTo(Math.cos(a) * R, Math.sin(a) * R) : s.moveTo(R, 0); } const h = new THREE.Path(); h.absarc(0, 0, inner, 0, 6.2832, true); s.holes.push(h); return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 28 }).rotateY(Math.PI / 2); }
 
 export class Bike {
-  constructor(scene, atm, kind = 'm') {
+  constructor(scene, atm, kind = 'm') { this.atm = atm;
     this.root = new THREE.Group(); this.lean = new THREE.Group(); this.root.add(this.lean); scene.add(this.root);
     this.fade = { value: 0 }; // 1인칭: 눈앞을 가리는 목은 어깨 쪽부터 서서히 투명해진다. 알파 3은 TAA에 '섞이는 중'이라고 알리는 표시
     const fadeMod = (sh) => { sh.uniforms.uFade = this.fade; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFade; varying vec3 vLo;'); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLo;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vLo = position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n float fpA = 1.; if (uFade > 0.) { vec3 ab = vec3(0., .16, -.11), q = vLo - vec3(0., 1.43, -.105); q -= ab*clamp(dot(q, ab)/dot(ab, ab), 0., 1.); fpA = smoothstep(mix(.085, .045, uFade - 1.), mix(.155, .080, uFade - 1.), length(q)); } if (fpA < .995 && fpA <= ditherT()) discard;').replace('gl_FragColor.a = 4.;', 'gl_FragColor.a = fpA < .995 ? 3. : 4.;'); };
@@ -78,11 +79,22 @@ export class Bike {
   }
   screen(kmh, km) { const g = this.scr; g.fillStyle = '#b9c2b0'; g.fillRect(0, 0, 128, 176); g.fillStyle = '#1a1f1a'; g.textAlign = 'center'; g.font = '700 62px Pretendard Variable, sans-serif'; g.fillText(kmh.toFixed(0), 64, 76); g.font = '600 22px Pretendard Variable, sans-serif'; g.fillText('km/h', 64, 104); g.fillRect(12, 118, 104, 2); g.font = '700 32px Pretendard Variable, sans-serif'; g.fillText(km.toFixed(2), 64, 156); this.scrT.needsUpdate = true; }
   /** 'm' 남성형, 'f' 여성형. 처음 고를 때 만들고 이후에는 바꿔 끼운다 */
-  make(k) { return this.riders[k] ||= this.thin(this.join(buildRider(this, k === 'f'))); }
+  make(k) { if (this.riders[k]) return this.riders[k]; for (const j in this.rigs) for (const m of [this.rigs[j].sh, this.rigs[j].near, this.rigs[j].body]) if (m) { this.root.remove(m); m.geometry.dispose(); } this.rigs = {}; this.last = null; /* 부품 구성이 바뀌므로 다시 묶는다 */ return this.riders[k] = this.thin(this.join(buildRider(this, k === 'f'))); }
   /** 따로 움직이거나 켜고 끄는 부품은 남기고 나머지를 합친다 */
-  join(R) { for (const o of [...R.leg.flatMap((l) => [l.th, l.sh, l.ft]), ...R.body, R.hair]) (this.keep ||= new Set()).add(o); /* 먼저 만든 라이더의 다리도 계속 남긴다 */ mergeParts(this.root, this.uber, this.keep, () => (this.near ? 0 : this.lite ? 3 : 1)); this.root.traverse((o) => { if (o.isMesh && !o.material.transparent) o.renderOrder = -6; }); return R; }
+  join(R) { for (const o of [...R.leg.flatMap((l) => [l.th, l.sh, l.ft]), ...R.body, R.hair]) (this.keep ||= new Set()).add(o); /* 먼저 만든 라이더의 다리도 계속 남긴다 */ mergeParts(this.root, this.uber, this.keep, () => (this.near ? +!!this.lite : this.lite ? 3 : 1)); this.root.traverse((o) => { if (o.isMesh && !o.material.transparent) o.renderOrder = -6; }); return R; }
   /** 삼각형이 많은 부품에 단순화 단계를 붙인다. 1인칭이나 가까이 당겼을 때는 원래 모델을 쓴다 */
-  thin(R) { this.root.traverse((o) => { if (!o.isMesh || o.userData.th) return; o.userData.th = 1; const g = o.geometry; if (!g.index) return; g.computeBoundingSphere(); if (!o.isInstancedMesh && g.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) < .03) o.castShadow = false; if (g.index.count < 2400 || o.isInstancedMesh) return; if (!g.userData.lv) { addLevel(g, .0065); addLevel(g, .024, false); addLevel(g, .0105); } useLods(o, () => (this.near ? 0 : this.lite ? 3 : 1), 2); }); return R; }
+  thin(R) { this.root.traverse((o) => { if (!o.isMesh || o.userData.th) return; o.userData.th = 1; const g = o.geometry; if (!g.index) return; g.computeBoundingSphere(); if (!o.isInstancedMesh && g.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z) < .03) o.castShadow = false; if (g.index.count < 2400 || o.isInstancedMesh) return; if (!g.userData.lv) { addLevel(g, .0065); addLevel(g, .024, false); addLevel(g, .015); } useLods(o, () => (this.near ? +!!this.lite : this.lite ? 3 : 1), 2); }); return R; }
+  /** 부품을 묶은 메쉬를 고른다. 그림자는 언제나 한 덩어리로, 몸체는 폰의 3인칭에서만 묶는다 */
+  pose() {
+    const k = this.kind + (this.cold ? 'c' : ''), one = this.lite ? (this.near ? 'near' : 'body') : '', G = (this.rigs ||= {}), st = { root: this.root };
+    if (!G[k]) { const all = [], other = new Set(Object.entries(this.riders).filter(([j]) => j !== this.kind).map(([, R]) => R.grp)); const go = (o) => { if (other.has(o)) return; if (o.isMesh && !o.userData.rig) all.push(o); o.children.forEach(go); }; go(st.root);
+      for (const o of all) { o.userData.cs ??= o.castShadow; o.castShadow = false; } const solid = all.filter((o) => { const m = o.material; return !o.isInstancedMesh && m.isMeshStandardMaterial && !m.map && !m.transparent && !m.emissive.getHex(); });
+      G[k] = { solid, sh: rig(st.root, all.filter((o) => o.userData.cs), 2, true), near: null, body: null }; }
+    const c = G[k]; const use = (c, m) => m === 'near' ? c.solid.filter((o) => o.material.userData.plain !== false) : c.solid; /* 1인칭에서 서서히 투명해지는 부품은 따로 그린다 */ if (one && !c[one]) { const m = c[one] = rig(st.root, use(c, one), one === 'near' ? 1 : 3, false); m.material.envMap = this.uber[THREE.FrontSide].envMap; this.atm.envUsers.push(m.material); st.root.add(m); }
+    for (const j in G) for (const m of ['near', 'body']) if (G[j][m]) G[j][m].visible = G[j] === c && one === m;
+    if (this.one !== one || this.last !== c) { for (const j in G) for (const o of G[j].solid) o.layers.enable(0); if (one) for (const o of use(c, one)) o.layers.disable(0); this.one = one; this.last = c; }
+    st.root.updateMatrixWorld(true); c.sh.userData.pose(); this.shade = c.sh; if (one) c[one].userData.pose();
+  }
   setRider(k) { this.kind = k; const R = this.make(k); for (const j in this.riders) this.riders[j].grp.visible = this.riders[j] === R; Object.assign(this, { leg: R.leg, body: R.body, head: R.head, hair: R.hair }); this.dress(this.cold); this.legs(this.phase); }
   /** 겨울에는 긴소매, 긴 타이츠, 장갑: 살색 정점의 색만 바꿔 끼운다 */
   dress(cold = false) { this.cold = cold; const R = this.riders[this.kind], sleeve = this.kind === 'f' ? '#3f7391' : '#a9412f', L = []; R.grp.traverse((o) => { if (o.name === 'arms') L.push([o, sleeve]); if (o.name === 'hand') L.push([o, '#1b1d20']); }); for (const l of R.leg) L.push([l.sh, '#1b1d22'], [l.th, '#1b1d22']);
@@ -101,5 +113,6 @@ export class Bike {
     this.head.rotation.set(0, 0, 0); this.head.position.set(0, 0, 0); const hy = -st.lookYaw || 0; this.head.position.set(Math.sin(hy) * -.2 * 0, 0, 0); this.head.rotation.z = st.lean * .5; this.head.position.x = -Math.sin(st.lean * .5) * -1.55; this.head.position.y = 1.55 * (1 - Math.cos(st.lean * .5));
     this.fade.value = fp ? 1 + (this.fwd || 0) : 0; for (const o of this.body) o.visible = !fp || o.name === 'torso' || o.name === 'arms';
     if (this.hair) { const t = (this.ht = (this.ht || 0) + dt), w = Math.min(1, st.v / 11); this.hair.rotation.x = -w * (.3 + .07 * Math.sin(t * 7.3) + .05 * Math.sin(t * 11.9 + 1)); this.hair.rotation.y = w * (.06 * Math.sin(t * 5.1) + .03 * Math.sin(t * 9.7)) + Math.sin(this.phase) * .05 * st.effort; }
+    this.pose();
   }
 }
