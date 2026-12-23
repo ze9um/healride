@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PHONE } from '../core/phone.js';
 import { height, mask, ground, WORLD, LENGTH, point, halfAt, branches, nearMain, sectionWeights, onBridge, nearRoad, nearRiver, AVENUES } from './route.js';
-import { hook, U, SKY_GLSL, WIND_GLSL } from '../render/atmosphere.js';
+import { fogged, hook, U, SKY_GLSL, WIND_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { addIndex, addLevel, useLods } from '../render/lod.js';
 import { SEASONS, treeTone, makeSeasonLeaves } from './season.js';
@@ -225,7 +225,7 @@ export class Forest {
     for (const [i, j, dist] of this.order) {
       const c = this.chunks.get((cx + i) + ',' + (cz + j)); if (!c || !c.n) continue; const dd = Math.hypot(c.cx - p.x, c.cz - p.z);
       if (dd - CS * .72 < NEARS) for (const t of c.list) { const dx = t.x - p.x, dz = t.z - p.z, q = dx * dx + dz * dz + (t.y - p.y) ** 2; if (q > NEARS * NEARS) continue; const fwd = dx * d.x + dz * d.z; if (fwd < -26 || (fwd < -9 && dx * sun.x + dz * sun.z < 0)) continue; const cy = t.y + 6, inS = Math.abs(E[0] * t.x + E[1] * cy + E[2] * t.z - S0.y) < S0.x + 11 && Math.abs(E[4] * t.x + E[5] * cy + E[6] * t.z - S0.z) < S0.x + 11; sp.center.set(t.x, cy, t.z); if (inS) { const S = this.types[t.sp].S; if (S.n < S.max) t.m.toArray(S.bark.instanceMatrix.array, S.n++ * 16); } if (q > NEAR * NEAR || !frustum.intersectsSphere(sp)) continue; for (let l = 0; l < 2; l++) { if (l ? q < (NEAR0 - L0) ** 2 : q > (NEAR0 + L0) ** 2) continue; const L = this.types[t.sp].lods[l]; if (L.n >= L.max) continue; const M = L.bark.instanceMatrix.array, ta = L.leaf.geometry.attributes.aTint.array; t.m.toArray(M, L.n * 16); const k = L.n * 4; ta[k] = t.t[0]; ta[k + 1] = t.t[1]; ta[k + 2] = t.t[2]; L.n++; } }
-      if (dd + CS * .72 < NEAR - FADE || !frustum.intersectsSphere(c.sphere) || n + c.n > this.max || this.hz?.hides(c.cx, c.cz, CS * .72 + 4, c.top)) continue; this.ia.array.set(c.a, n * 4); this.ib.array.set(c.b, n * 4); n += c.n;
+      if (dd + CS * .72 < NEAR - FADE || !frustum.intersectsSphere(c.sphere) || n + c.n > this.max || fogged(p.y, c.top, dd - CS * .72) || this.hz?.hides(c.cx, c.cz, CS * .72 + 4, c.top)) continue; this.ia.array.set(c.a, n * 4); this.ib.array.set(c.b, n * 4); n += c.n;
     }
     this.imp.geometry.instanceCount = n; for (const at of [this.ia, this.ib]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * 4); at.needsUpdate = true; }
     for (const { S } of this.types) { const a = S.bark.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, S.n * 16); a.needsUpdate = true; S.bark.visible = S.leaf.visible = S.n > 0; }

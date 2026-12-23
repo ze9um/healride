@@ -4,7 +4,7 @@ import { addLevel, useLods } from '../render/lod.js';
 import { curvature, LENGTH, N, STEP, CURV, frame, point, height, ground, mask, paddyAt, nearRiver, onBridge, bridges, sectionWeights, river, RIVER_W, roadY } from './route.js';
 import { STOPS, stopAt, ditchAt, branches, nearBranch, nearMain, nearRail, halfAt, railX, CROSS } from './route.js';
 import { railProps } from './rail.js';
-import { hook, U } from '../render/atmosphere.js';
+import { fogged, hook, U } from '../render/atmosphere.js';
 import { buildRails, railRuns } from './road.js';
 import { T } from '../core/assets.js';
 import { PHONE } from '../core/phone.js';
@@ -76,7 +76,7 @@ export class Props {
   inst(geo, mat, mats, chunk = 200, far = 380) { for (let i = 0; i < mats.length; i += chunk) { const s = mats.slice(i, i + chunk), m = new THREE.InstancedMesh(geo, mat, s.length); m.userData.far = far; s.forEach((x, k) => m.setMatrixAt(k, x)); m.computeBoundingSphere(); if (geo.userData.lv) useLods(m, (c) => (c.position.distanceTo(m.boundingSphere.center) - m.boundingSphere.radius > 45 ? 1 : 0), 1); m.castShadow = m.receiveShadow = true; this.scene.add(m); } }
   /** 거리 한계를 정한다. 그 거리에서는 돌이나 표지판이 1~2픽셀이라 사라져도 티가 나지 않는다 */
   seal() { this.far = []; this.last = V(1e9, 0, 0); this.scene.traverse((m) => { if (!m.isMesh || !m.frustumCulled) return; const inst = m.isInstancedMesh, sign = m.geometry === this.signGeo; if (!inst && !sign && !m.userData.far && m.material !== this.mat && m.material !== this.glass) return; m.updateMatrixWorld(); const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const o = inst ? m : g; if (!o.boundingBox) o.computeBoundingBox(); const s = o.boundingSphere.clone().applyMatrix4(m.matrixWorld), top = o.boundingBox.clone().applyMatrix4(m.matrixWorld).max.y; this.far.push({ m, s, top, d: (m.userData.far || (inst ? 380 : sign ? 600 : 1500)) + s.radius }); }); }
-  cull(p, hz) { if (this.last.distanceToSquared(p) < 36) return; this.last.copy(p); for (const { m, s, d, top } of this.far) m.visible = s.center.distanceToSquared(p) < d * d && !hz?.hides(s.center.x, s.center.z, s.radius, top); }
+  cull(p, hz) { const f = U.uFog.value, k = f.x + f.y; if (this.last.distanceToSquared(p) < 36 && Math.abs(k - this.fogK) < k * .03) return; this.last.copy(p); this.fogK = k; /* 날씨가 바뀌면 멈춰 있어도 다시 고른다 */ for (const { m, s, d, top } of this.far) m.visible = s.center.distanceToSquared(p) < d * d && !fogged(p.y, top, s.center.distanceTo(p) - s.radius) && !hz?.hides(s.center.x, s.center.z, s.radius, top); }
   signMesh(tex, w, h, cut = 0) { const m = new THREE.Mesh(this.signGeo, hook(new THREE.MeshLambertMaterial({ map: tex, alphaTest: cut, alphaToCoverage: cut > 0 }), (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('vMapUv )', 'vMapUv, -1.1 )')); } /* 낮은 해상도에서도 글자가 뭉개지지 않게 한 단계 선명한 그림을 읽는다. 여러 프레임을 모으므로 자글거리지 않는다 */, 'sign' + cut)); m.scale.set(w, h, 1); m.updateMatrix(); m.matrixAutoUpdate = true; m.castShadow = false; m.receiveShadow = true; return m; }
   /** 도로 위 s, 횡거리 lat 위치의 지역 좌표계. face: 주행자를 바라보는 방향(+1: 진행 차로용) */
   at(s, lat, face = 1) { const p = point(s, lat), y = ground(p.x, p.z), L = new Local(this.bag, p.x, y, p.z, p.yaw + (face < 0 ? Math.PI : 0)); L.x = p.x; L.y = y; L.z = p.z; return L; }

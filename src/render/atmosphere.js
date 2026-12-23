@@ -40,6 +40,8 @@ vec3 applyFog(vec3 col, vec3 camPos, vec3 rel){
   return mix(col, fc, f3);
 }`;
 const TO_RESTORE = '#include <fog_fragment>';
+/** 거리 d에 있고 꼭대기 높이가 top인 물체가 안개에 완전히 묻혔는가. 위 fogAmount와 같은 식이고 99.3%를 넘으면 묻힌 것으로 본다 */
+export const fogged = (camY, top, d) => { const f = U.uFog.value, k = Math.max(-30, Math.min(30, f.z * (top - camY))), layer = Math.abs(k) < 1e-3 ? 1 : (1 - Math.exp(-k)) / k; return d > 200 && (f.x + f.y * Math.exp(-f.z * Math.max(camY - f.w, 0)) * Math.min(layer, 12)) * d > 5; };
 const skyU = ['uSunDir', 'uSunGlow', 'uHorizon', 'uZenith', 'uFog', 'uGlowAmt'];
 /** 재질에 공통 대기 셰이더를 붙인다. mod(shader)로 추가 변형 */
 export function hook(mat, mod, key = '', rider = false) {
