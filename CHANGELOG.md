@@ -2,6 +2,16 @@
 
 버전 규칙: 기능이나 코스가 늘면 가운데 숫자를(0.5 → 0.6), 고치거나 다듬기만 하면 끝 숫자를(0.5.0 → 0.5.1) 올립니다.
 
+## 0.5.3 (2026-12-23)
+
+- 휴대폰이 뜨거워져 느려질 때 화면 마무리 계산을 줄여 프레임을 지킵니다. 선명도는 거의 그대로입니다
+- 예전에 저장된 언어 선택을 지워 기기 언어로 다시 시작합니다
+
+English:
+
+- When a phone heats up and slows down, full-screen effects now cost less, with almost the same sharpness
+- Old saved language choices are cleared, so the game starts in your device language again
+
 ## 0.5.2 (2026-12-23)
 
 - 휴대폰에서 성능 정보 창이 갈림길 안내를 가리지 않게 했습니다

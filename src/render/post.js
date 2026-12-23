@@ -6,7 +6,7 @@ const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position
 export class Post {
   /** lite: 폰용. 화면 전체 계산이 가장 큰 짐이라 이웃 표본과 흐림 표본 수를 줄인다 */
   constructor(renderer, samples = 2, lite = false) {
-    const LT = lite ? 1 : 0, MB = lite ? 5 : 8, FB = lite ? 3 : 6;
+    const LT = lite ? 1 : 0, MB = lite ? 4 : 8, FB = lite ? 3 : 6, RB = lite ? 12 : 24; this.lite = lite;
     this.r = renderer; this.quad = new THREE.Mesh(new THREE.BufferGeometry(), null); this.quad.frustumCulled = false;
     this.quad.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); this.quad.geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
     this.scene = new THREE.Scene(); this.scene.add(this.quad); this.cam = new THREE.Camera();
@@ -24,16 +24,16 @@ export class Post {
         for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ if(${LT} == 1 && x*y != 0) continue; vec2 o = vec2(x,y); vec2 su = (bs+o)*ip, dd = bs+o-sp; vec4 s = ${LT} == 1 && x == 0 && y == 0 ? c0 : texture2D(t, su); if(abs(s.a-3.) < .02) fd = 1.; if(any(isnan(s.rgb))||any(isinf(s.rgb))) s.rgb = vec3(0.); vec3 q = yc(tm(clamp(s.rgb,vec3(0.),vec3(60.)))); m1 += q; m2 += q*q; float d2 = dot(dd,dd), w = exp(-d2*mix(2.6, 1.25, up)); near = min(near, d2); sm += q*w; ws += w; if(${LT} == 1 || abs(o.x)==abs(o.y)){ float d = texture2D(z, su).r; if(d < zz){ zz = d; } } }
         m1 /= ${LT ? 5 : 9}.; m2 = sqrt(max(m2/${LT ? 5 : 9}.-m1*m1,0.))${LT ? '*1.12' : ''}; vec3 cur = sm/ws; if(fd > 0. && mk < 3.5) mk = 3.; float rider = smoothstep(1.2,2.5,mk);
         vec4 pc = M*vec4(vUv*2.-1., zz*2.-1., 1.); vec2 pu = mix(pc.xy/pc.w*.5+.5, vUv, step(.5,rider)); vec2 vel = (vUv-pu)/px; 
-        vec3 hh = hist(pu); if(any(isnan(hh))||any(isinf(hh))) hh = un(clamp(rg(cur),0.,.995)); vec3 h = yc(tm(hh)); vec3 e = m2*mix(1.35, 1., rider) + 1e-4, dl = h-m1; vec3 a = abs(dl/e); float mx = max(a.x,max(a.y,a.z)); if(mx > 1.) h = m1+dl/mx; // 이웃 색 범위로 잘라 잔상을 막는다
+        vec3 hh; if(rider > .99 || (${LT} == 1 && dot(vel,vel) > 64.)){ vec4 q = texture2D(hs, pu); hA = q.a; hh = q.rgb; } else hh = hist(pu); /* 화면에 붙어 있는 라이더와, 빨리 지나가 흐려질 노면은 한 번만 읽는다 */ if(any(isnan(hh))||any(isinf(hh))) hh = un(clamp(rg(cur),0.,.995)); vec3 h = yc(tm(hh)); vec3 e = m2*mix(1.35, 1., rider) + 1e-4, dl = h-m1; vec3 a = abs(dl/e); float mx = max(a.x,max(a.y,a.z)); if(mx > 1.) h = m1+dl/mx; // 이웃 색 범위로 잘라 잔상을 막는다
         float f = mix(.07, .16, clamp(length(vel)/40.,0.,1.)); float cf = mix(mix(.3, 1.25, exp(-near*1.4/(up*up))), 1., smoothstep(.85,1.,up)); f = mix(f*cf, mix(.24, .45, up*up), rider); if(fd > 0. && mk < 3.5) f = .09; if(mk < 1.2 && hA > 1.3) f = 1.; /* 자전거가 비켜난 자리의 이전 화면은 쓰지 않는다 */ if(pu.x<0.||pu.y<0.||pu.x>1.||pu.y>1.) f = 1.; f = max(f, k);
         gl_FragColor = vec4(un(clamp(rg(mix(h, cur, f)),0.,.995)), mk); }`);
     this.bright = m({ t: { value: null }, z: { value: null }, px: { value: new THREE.Vector2() } }, `uniform sampler2D t, z; uniform vec2 px;
       void main(){ vec3 c = vec3(0.); float s=0.; for(int i=0;i<4;i++){ vec2 u = vUv + (vec2(i&1,i>>1)*2.-1.)*px; c += min(texture2D(t,u).rgb, vec3(12.)); s += step(.99999, texture2D(z,u).r); }
       gl_FragColor = vec4(c*.25, s*.25); }`);
     this.rays = m({ t: { value: null }, sun: { value: new THREE.Vector3() }, asp: { value: 1 } }, `uniform sampler2D t; uniform vec3 sun; uniform float asp;
-      void main(){ vec2 d = (sun.xy - vUv); float j = fract(52.98*fract(dot(gl_FragCoord.xy, vec2(.0671,.00583)))); vec3 a = vec3(0.); float w = 1.; d *= .82/24.;
-      for(int i=0;i<24;i++){ vec4 s = texture2D(t, vUv + d*(float(i)+j)); vec2 q = (vUv + d*float(i) - sun.xy)*vec2(asp,1.); a += min(s.rgb,vec3(2.5))*s.a*w*exp(-dot(q,q)*3.); w *= .955; }
-      gl_FragColor = vec4(a/24.*sun.z, 1.); }`);
+      void main(){ vec2 d = (sun.xy - vUv); float j = fract(52.98*fract(dot(gl_FragCoord.xy, vec2(.0671,.00583)))); vec3 a = vec3(0.); float w = 1.; d *= .82/${RB}.;
+      for(int i=0;i<${RB};i++){ vec4 s = texture2D(t, vUv + d*(float(i)+j)); vec2 q = (vUv + d*float(i) - sun.xy)*vec2(asp,1.); a += min(s.rgb,vec3(2.5))*s.a*w*exp(-dot(q,q)*3.); w *= ${lite ? '.912' : '.955'}; }
+      gl_FragColor = vec4(a/${RB}.*sun.z, 1.); }`);
     this.blur = m({ t: { value: null }, d: { value: new THREE.Vector2() }, th: { value: 0 } }, `uniform sampler2D t; uniform vec2 d; uniform float th;
       vec3 g(vec2 u){ vec3 c = texture2D(t,u).rgb; if(th>0.){ float l = max(c.r,max(c.g,c.b)); c *= smoothstep(th, th*2.2, l); } return c; }
       void main(){ vec3 c = g(vUv)*.196; c += (g(vUv+d*1.41)+g(vUv-d*1.41))*.297*.99; c += (g(vUv+d*3.29)+g(vUv-d*3.29))*.094; c += (g(vUv+d*5.18)+g(vUv-d*5.18))*.0104; gl_FragColor = vec4(c,1.); }`);
@@ -51,10 +51,12 @@ export class Post {
         c = mix(c*12.92, 1.055*pow(max(c,0.),vec3(1./2.4))-.055, step(.0031308,c));
         float n = fract(sin(dot(gl_FragCoord.xy , vec2(12.9898,78.233)))*43758.5453); c += (n-.5)*.006;
         gl_FragColor = vec4(c,1.); }`);
-    this.sunV = new THREE.Vector3();
+    this.copy = m({ t: { value: null } }, 'uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, vUv); }'); this.sunV = new THREE.Vector3();
   }
   inner(w, h) { this.main.setSize(w, h); this.iw = w; this.ih = h; } // 화면 해상도와 누적 화면은 그대로라 바뀌는 순간이 보이지 않는다
-  size(w, h, iw = w, ih = h) { this.inner(iw, ih); for (const t of this.h) t.setSize(w, h); this.reset = true; const q = (t, k) => t.setSize(Math.max(2, w >> k), Math.max(2, h >> k)); q(this.a, 2); q(this.b, 2); q(this.c, 3); q(this.d, 3); this.w = w; this.h_ = h; this.comp.uniforms.res.value.set(w, h); }
+  size(w, h, iw = w, ih = h) { this.inner(iw, ih); { const k = this.hi ^ 1, old = this.h[k]; /* 크기만 바뀌면 쌓아 둔 화면을 새 크기로 옮겨 담아 깜빡이지 않게 한다 */
+      if (this.w && !this.reset && Math.abs(old.width / old.height / (w / h) - 1) < .01) { if (old.width !== w || old.height !== h) { const n = old.clone(); n.setSize(w, h); this.copy.uniforms.t.value = old.texture; this.pass(this.copy, n); this.r.setRenderTarget(null); old.dispose(); this.h[k] = n; this.h[this.hi].setSize(w, h); } } else { for (const t of this.h) t.setSize(w, h); this.reset = true; } }
+    this.glow = 0; const q = (t, k) => t.setSize(Math.max(2, w >> k), Math.max(2, h >> k)); q(this.a, 2); q(this.b, 2); q(this.c, 3); q(this.d, 3); this.w = w; this.h_ = h; this.comp.uniforms.res.value.set(w, h); }
   aa(n) { if (this.main.samples === n) return; this.main.samples = n; this.main.dispose(); U.uCv.value = n ? 0 : 1; }
   pass(m, target) { this.quad.material = m; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
   render(scene, camera, atm, dt = 1 / 60) {
@@ -64,11 +66,13 @@ export class Post {
     r.setRenderTarget(this.main); r.render(scene, camera); e[8] = e8; e[9] = e9;
     this.info = { calls: r.info.render.calls, tris: r.info.render.triangles };
     const A = this.taa.uniforms, out = this.h[this.hi], old = this.h[this.hi ^= 1]; A.t.value = this.main.texture; A.z.value = this.main.depthTexture; A.hs.value = old.texture; A.px.value.set(1 / this.w, 1 / this.h_); A.ip.value.set(1 / this.iw, 1 / this.ih); A.jt.value.set(jx, jy); A.k.value = this.reset ? 1 : 0; this.reset = false; this.pass(this.taa, out);
+    if (!this.lite || (this.glow ^= 1)) { // 폰에서는 빛 번짐과 빛줄기를 두 프레임에 한 번만 새로 만든다. 크게 흐린 빛이라 한 프레임 늦어도 보이지 않는다
     const px = this.bright.uniforms; px.t.value = out.texture; px.z.value = this.main.depthTexture; px.px.value.set(1 / this.w, 1 / this.h_); this.pass(this.bright, this.a);
     const s = this.sunV.copy(U.uSunDir.value).multiplyScalar(1000).add(camera.position).project(camera), f = camera.getWorldDirection(new THREE.Vector3()).dot(U.uSunDir.value);
     const vis = Math.max(0, f - .1) * Math.max(0, 1 - Math.max(0, Math.hypot(s.x, s.y) - 1.1) / 1.2) * atm.shaft;
     this.rays.uniforms.sun.value.set(s.x * .5 + .5, s.y * .5 + .5, vis); this.rays.uniforms.asp.value = this.w / this.h_; this.rays.uniforms.t.value = this.a.texture; if (vis > .002) { this.pass(this.rays, this.b); this.rayOn = true; } else if (this.rayOn !== false) { this.rayOn = false; r.setRenderTarget(this.b); r.setClearColor(0, 1); r.clear(); } // 해를 등지고 달리면 빛줄기 계산을 건너뛴다
     const B = this.blur.uniforms; B.t.value = this.a.texture; B.th.value = 1.25; B.d.value.set(1 / this.c.width, 0); this.pass(this.blur, this.c); B.th.value = 0; B.t.value = this.c.texture; B.d.value.set(0, 1 / this.c.height); this.pass(this.blur, this.d); B.t.value = this.d.texture; B.d.value.set(2.4 / this.c.width, 0); this.pass(this.blur, this.c); B.t.value = this.c.texture; B.d.value.set(0, 2.4 / this.c.height); this.pass(this.blur, this.d);
+    }
     const C = this.comp.uniforms; C.t.value = out.texture; C.bl.value = this.d.texture; C.ry.value = this.b.texture; C.ex.value = atm.exposure; C.warm.value = atm.warm; C.sp.value = this.blurOn && dt > .001 ? .0065 / dt : 0; C.dp.value = this.main.depthTexture; this.pass(this.comp, null);
     if (this.overlay.visible && this.overlay.children.length) { const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(null); r.render(this.overlay, camera); r.autoClear = ac; }
   }
