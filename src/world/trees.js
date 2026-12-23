@@ -156,7 +156,7 @@ export class Forest {
     this.imp = new THREE.Mesh(g, m); this.imp.frustumCulled = false; this.scene.add(this.imp);
   }
   /* 타일 방식 GPU(폰)는 구멍 뚫린 잎을 불투명한 것보다 나중에 그려야 가려진 픽셀을 건너뛴다 */
-  leavesLast() { for (const t of this.types) for (const l of t.lods) l.leaf.renderOrder = 5.5; this.imp.renderOrder = 5.4; }
+  leavesLast() { for (const t of this.types) for (const l of t.lods) l.leaf.renderOrder = 3.5; this.imp.renderOrder = 3.4; }
   addFeature(x, z, sp, scale, rot, tint, kind) { const k = Math.floor(x / this.CS) + ',' + Math.floor(z / this.CS); (this.features.get(k) || this.features.set(k, []).get(k)).push([x, ground(x, z), z, sp, scale, rot, tint, kind]); }
   /* 도로 옆 나무: 숲 터널, 마을 단풍/은행나무 */
   plantRoadside(clear) {

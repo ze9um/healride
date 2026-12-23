@@ -7,7 +7,7 @@ export async function loadAssets(renderer, onProgress) {
   const tl = new THREE.TextureLoader(); let n = 0; const all = [...SRGB, ...LIN], tick = () => onProgress(++n / all.length);
   await Promise.all([
     ...[...SRGB, ...LIN].map(async (f) => {
-      const t = await tl.loadAsync(`${base}tex/${f}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      const t = await tl.loadAsync(`${base}tex/${f}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(!matchMedia('(pointer:coarse)').matches ? 8 : /asphalt|road/.test(f) ? 4 : 2, renderer.capabilities.getMaxAnisotropy()); /* 땅은 재질을 여러 장 겹쳐 읽어 폰에서는 비등방 표본이 비싸다 */
       if (SRGB.includes(f)) t.colorSpace = THREE.SRGBColorSpace; T[f.split('.')[0]] = t; tick();
     }),
   ]);
