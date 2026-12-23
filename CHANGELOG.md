@@ -2,6 +2,16 @@
 
 버전 규칙: 기능이나 코스가 늘면 가운데 숫자를(0.5 → 0.6), 고치거나 다듬기만 하면 끝 숫자를(0.5.0 → 0.5.1) 올립니다.
 
+## 0.5.4 (2026-12-23)
+
+- 오르막에서는 카메라가 고개를 들고, 내리막에서는 숙입니다 (1인칭, 3인칭)
+- 뒤에서 오는 차를 생각해 차로 오른쪽으로 붙어 달립니다
+
+English:
+
+- The camera tilts up on climbs and down on descents, in both views
+- The rider now keeps to the right side of the lane, leaving room for cars behind
+
 ## 0.5.3 (2026-12-23)
 
 - 휴대폰이 뜨거워져 느려질 때 화면 마무리 계산을 줄여 프레임을 지킵니다. 선명도는 거의 그대로입니다

@@ -91,7 +91,8 @@ Counted from the Claude Code session logs, subagents included (as of 2026-12-23)
 | 11 | v0.5.1  | 66 | 0.10M | 0.59M | 19.44M |
 | 12 | v0.5.2  | 26 | 0.03M | 0.25M | 7.63M |
 | 13 | v0.5.3  | 9 | 0.02M | 0.05M | 2.47M |
-|  | **Total** | **710** | **1.46M** | **7.41M** | **178.79M** |
+| 14 | v0.5.4  | 12 | 0.01M | 0.05M | 3.91M |
+|  | **Total** | **722** | **1.47M** | **7.46M** | **182.70M** |
 <!-- /tokens -->
 
 Cache reads count earlier conversation and code being read again. The same content is counted on every response, so this is not the amount of new work.
