@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { addIndex, useLods } from '../render/lod.js';
 import { PHONE } from '../core/phone.js';
-import { ditches, DITCH, STOPS, stopAt, halfAt, canon, underRail, branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, streams, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
+import { COURSE, ditches, DITCH, STOPS, stopAt, halfAt, canon, underRail, branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, streams, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
 import { hook, U, SKY_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { S } from './season.js';
@@ -28,17 +28,17 @@ export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 
         vec3 nt = texture2D(tN, p*.0031).rgb, nz = texture2D(tN, p*.021).rgb, nl = texture2D(tN, p*.0037+.3).rgb; vec3 mk = texture2D(tK, uv/12.).rgb, mk2 = texture2D(tK, uv/41.+.37).rgb;
         vec3 as = texture2D(tA, uv*.5).rgb; float av = dot(as, vec3(.333)); as = mix(as, vec3(.118), smoothstep(12.,70.,dist)*.5);
         as *= .90 + .2*mk2.b + .04*nl.r; as *= vec3(1.02,1.,.97);
-        float wt = exp(-pow((mod(al,3.2)-.85)/.3,2.)) + exp(-pow((mod(al,3.2)-2.4)/.3,2.)); if(vR.z > 2.5) { wt = 0.; if(vR.z < 3.5) as = mix(as, vec3(dot(as,vec3(.333)))*vec3(1.22,.86,.74)*1.12, .75); } as *= 1. - .13*wt*(.6+.6*mk.b); // 바퀴 자국
+        float wt = exp(-pow((mod(al,3.2)-.85)/.3,2.)) + exp(-pow((mod(al,3.2)-2.4)/.3,2.)); if(vR.z > 2.5) { wt = 0.; if(vR.z < 3.5) as = ${COURSE === 'uiam' ? 'as*1.04' : 'mix(as, vec3(dot(as,vec3(.333)))*vec3(1.22,.86,.74)*1.12, .75)'}; } as *= 1. - .13*wt*(.6+.6*mk.b); // 바퀴 자국
         as *= 1. - .09*mk.g*mk2.g; as *= 1. - .1*exp(-pow((al-1.62)/.35,2.))*mk2.g;
         // 덧씌우기 보수 자국
         float seg = floor(s/53.), h = fract(sin(seg*12.99)*43758.5); float pc = step(.62,h); vec2 pq = vec2(l - (h>.8?1.7:-1.75), s - (seg+.5)*53. - (h-.8)*60.); vec2 hs = vec2(1.25, 2.+h*5.); float inb = pc*smoothstep(.03,.0,max(abs(pq.x)-hs.x, abs(pq.y)-hs.y)); float edgeb = pc*smoothstep(.022,.006,abs(max(abs(pq.x)-hs.x, abs(pq.y)-hs.y)));
         as = mix(as, as*vec3(.80,.80,.82), inb*.9); as *= 1.-.42*edgeb;
-        if(vR.z > 3.5){ /* 물가 데크: 붉은 갈색 도막 포장. 2 m마다 이음매가 있고 바퀴가 지나는 곳이 바랜다 */ float pj = abs(mod(s, 2.)-1.); vec3 wd = mix(vec3(.150,.082,.062), vec3(.185,.112,.088), nz.r)*(.86+.28*mk2.b); wd = mix(wd, wd*1.22+.012, exp(-pow((al-.95)/.45,2.))*.5); as = wd*mix(.62, 1., smoothstep(.985,.965,pj))*(.93+.14*texture2D(tN,p*1.9).r); inb = 1.; edgeb = 0.; mk.r = 0.; }
+        if(vR.z > 3.5){ /* 물가 데크: 붉은 갈색 도막 포장. 2 m마다 이음매가 있고 바퀴가 지나는 곳이 바랜다 */ float pj = abs(mod(s, 2.)-1.); vec3 wd = mix(vec3(.150,.082,.062), vec3(.185,.112,.088), nz.r)*(.86+.28*mk2.b); wd = mix(wd, wd*1.22+.012, exp(-pow((al-.95)/.45,2.))*.5); if(vR.z > 4.5){ /* 가로 널판 */ float pf = smoothstep(34.,10.,dist), id = floor(s/.146), gp = abs(fract(s/.146)-.5); wd = mix(vec3(.112,.072,.052), vec3(.165,.105,.076), mix(.5, texture2D(tN, vec2(id*.137,.31)).r, .35+.65*pf))*(.86+.28*mk2.b)*(1.-.62*pf*smoothstep(.43,.48,gp)); pj = 0.; } as = wd*mix(.62, 1., smoothstep(.985,.965,pj))*(.93+.14*texture2D(tN,p*1.9).r); inb = 1.; edgeb = 0.; mk.r = 0.; }
         float crack = vR.z > 3.5 ? 0. : max(mk.r*(1.-inb), texture2D(tK, uv/12.*.53+.21).r*.5)*smoothstep(90.,20.,dist); as = mix(as, vec3(.028), crack*.8); // 균열
         // 차선: 황색 중앙선, 백색 길가장자리선. 마모와 골재가 비친다
         float wear = smoothstep(.12,.5, mk.b*.7 + av*.9 - crack*.5 + .12) * (.74+.26*mk2.b);
         float ce = vR.z, y; bool bk = ce > 2.5; if(bk) ce = 0.; float dbl = band(al, .13, .06), one = band(l, 0., .075), dash = one*smoothstep(-.02,.02, 2.5-abs(mod(s,8.)-4.)*1.-.0); y = ce < .5 ? dash : ce < 1.5 ? one : dbl;
-        float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); float blu = vR.z > 2.5 && vR.z < 3.5 && l > 0. ? 1. : 0.; vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
+        float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); float blu = ${COURSE === 'uiam' ? '' : '0.*'}1. > .5 && vR.z > 2.5 && vR.z < 4.5 && (l > 0. || vR.z > 3.5) ? 1. : 0.; vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
         as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, mix(whi, vec3(.035,.20,.46), blu)*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
         // 길가 흙·풀 침범
         float cw = min(vR.w, 1.), dz = max(vR.w-1., 0.); float ae = min(al, mix(9., oj, mth)); float ed = 0., vg = 0.; vec3 col = as;

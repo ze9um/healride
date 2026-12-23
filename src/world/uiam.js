@@ -1,4 +1,4 @@
-// 춘천 의암호: 실제 자전거길 7.1 km와 그 둘레의 땅. country.js와 같은 이름의 함수를 내보낸다. 자료는 scripts/bake_uiam.py가 만든다
+// 춘천 의암호: 실제 자전거길 8 km와 그 둘레의 땅. country.js와 같은 이름의 함수를 내보낸다. 자료는 scripts/bake_uiam.py가 만든다
 import D from './uiam.json';
 import { snoise, fbm, ridged, clamp, lerp, smooth } from '../core/noise.js';
 
@@ -95,6 +95,12 @@ export function height(x, z) {
 }
 /* ---------- 다리와 데크 ---------- */
 export function bridgeAt(s) { for (const [a, b] of bridges) if (s > a - 4 && s < b + 4) return smooth(a - 4, a + 3, s) * (1 - smooth(b - 3, b + 4, s)); return 0; }
+/* 길바닥과 난간은 라이딩 영상에서 구간마다 확인한 모습이다. 바닥: 3 회색 아스팔트, 4 붉은 포장, 5 가로 널판 */
+const within = (s, L) => L.some(([a, b]) => s > a && s < b), RED = [[1960, 2340], [5190, 5829]], PLANK = [[392, 508], [1236, 1294], [6180, 6330], [6560, 6720], [7447, 1e9]];
+export const surfAt = (s) => (s > wideB[0] && s < wideB[1] ? 1 : within(s, PLANK) ? 5 : within(s, RED) ? 4 : 3);
+export const railAt = (s) => (s > wideB[0] - 3 && s < wideB[1] + 3 ? null : s > wideB[1] ? 'dark' : within(s, PLANK) ? 'brown' : s > 4385 && s < 4514 ? 'blue3' : s > 4230 && s < 5190 ? 'black' : 'blue');
+/* 옛경춘로 차도를 덮은 낙석 방지 터널 두 곳. 신연교에서 잰 시간으로 자리를 옮겼다 */
+export const GALLERY = [[6200, 6320, 'post'], [6584, 6692, 'arch']], inGallery = (s, m = 0) => GALLERY.some(([a, b]) => s > a - m && s < b + m);
 export const onBridge = (s, m = 0) => bridges.some(([a, b]) => s > a - m && s < b + m);
 export const ditches = new Map(), DITCH = { a: 4.36, b: 4.98, wall: .1, deep: .42 }, ditchAt = () => 0, STOPS = [], stopAt = (u) => u * LENGTH;
 export function stripDrop(d) { return d < 3.62 ? -.018 * d : d < 4.3 ? lerp(-.065, -.12, (d - 3.62) / .68) : d < 5.6 ? lerp(-.12, -.29, (d - 4.3) / 1.3) : lerp(-.29, -1.1, (d - 5.6) / 1.6); }
