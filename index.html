@@ -14,6 +14,8 @@
 <div id="start" hidden>
   <button id="go">출발</button>
 </div>
+<p id="note" role="status"></p>
+<dl id="info" hidden></dl>
 <section id="hud" hidden>
   <div class="read"><svg id="dial" viewBox="0 0 64 64" role="img" aria-label="경사 0%"><defs><clipPath id="dc"><circle cx="32" cy="32" r="29.5"/></clipPath></defs><circle class="f" cx="32" cy="32" r="29.5"/><g clip-path="url(#dc)"><g id="tilt"><path class="g" d="M-20 38h104v50H-20z"/><path class="l" d="M-20 38h104"/><g class="b"><circle cx="24.5" cy="33" r="4.4"/><circle cx="39.5" cy="33" r="4.4"/><path d="M24.5 33l4-7h8.2l3 7M28.5 26l3.5 7 4.7-7M36.7 26l-.9-2.8h2.6M26.9 24h3.4"/></g></g></g><g class="t"><path d="M32 3.5v6" transform="rotate(-114 32 32)"/><path d="M32 3.5v6" transform="rotate(66 32 32)"/><path d="M32 3.5v3.5" transform="rotate(-106 32 32)"/><path d="M32 3.5v3.5" transform="rotate(74 32 32)"/><path d="M32 3.5v3.5" transform="rotate(-98 32 32)"/><path d="M32 3.5v3.5" transform="rotate(82 32 32)"/><path d="M32 3.5v6" transform="rotate(-90 32 32)"/><path d="M32 3.5v6" transform="rotate(90 32 32)"/><path d="M32 3.5v3.5" transform="rotate(-82 32 32)"/><path d="M32 3.5v3.5" transform="rotate(98 32 32)"/><path d="M32 3.5v3.5" transform="rotate(-74 32 32)"/><path d="M32 3.5v3.5" transform="rotate(106 32 32)"/><path d="M32 3.5v6" transform="rotate(-66 32 32)"/><path d="M32 3.5v6" transform="rotate(114 32 32)"/></g><circle class="r" cx="32" cy="32" r="29.5"/><text id="grade" x="32" y="53.5">0%</text></svg><b id="kmh">0</b><span>km/h</span><dl><dt>거리</dt><dd id="km">0.00 km</dd></dl></div>
   <div class="ctl">
@@ -27,7 +29,7 @@
   </div>
   <p id="safe" role="status"></p>
   <button id="fork" type="button" disabled><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 22V13M8 13V3M4.5 6.5 8 3l3.500 3.500M8 15c0-4 5-3 9-7M12.500 7.500 17.500 7.500 17.500 12.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><b></b><span></span><small></small></button>
-  <p id="hint">A 자동 운전 &nbsp; ↑ 페달 &nbsp; ↓ 브레이크 &nbsp; ← → 조향 &nbsp; Space 벨 &nbsp; 드래그로 둘러보기</p>
+  <p id="hint">A 자동 운전 &nbsp; ↑ 페달 &nbsp; ↓ 브레이크 &nbsp; ← → 조향 &nbsp; Space 벨 &nbsp; 드래그로 둘러보기<br>화면 가운데 클릭: 일시정지 &nbsp; 길게 누르기: 화면 표시 숨기기 &nbsp; 위쪽 클릭: 성능 정보</p>
 </section>
 <div id="touch" hidden><div><button data-k="left" aria-label="왼쪽">←</button><button data-k="right" aria-label="오른쪽">→</button></div><div><button data-k="bell" aria-label="자전거 벨">벨</button><button data-k="down" aria-label="브레이크">↓</button><button data-k="up" aria-label="페달">↑</button></div></div>
 <script type="module" src="/src/main.js"></script>

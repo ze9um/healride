@@ -21,7 +21,7 @@ export const EVENTS = [
   ['bell', .26, 75, (e) => (.9 * e.f + .3 * e.r) * (e.eve + .7 * e.mor)],
   ['chime', .11, 16, (e) => (.6 * e.m + .15 * e.f) * (.15 + 1.6 * e.wind)],
   ['frog', .17, 3, (e) => (1.2 * e.su + .5 * e.sp + .7 * e.au) * (e.rain * (2.6 * e.v + 1.6 * e.r + 1.2 * e.m + .3 * e.f))],
-  ['thunder', .34, 70, (e) => (1.5 * e.su + .3 * e.sp + .6 * e.au) * (.8 * e.rain)],
+  ['thunder', .20, 150, (e) => (1.5 * e.su + .3 * e.sp + .6 * e.au) * (.3 * e.rain)],
   ['cuckoo', .19, 16, (e) => (e.su + .7 * e.sp) * e.dry * (1.1 * e.f + .8 * e.v + .6 * e.r + .4 * e.m) * (.7 + .6 * e.mor)],
   ['oriole', .16, 14, (e) => (e.su + .7 * e.sp) * e.dry * (1.2 * e.f + .5 * e.r + .3 * e.m) * (.6 + .6 * e.mor)],
   ['skylark', .13, 12, (e) => (1.6 * e.sp + .3 * e.su) * e.dry * (1.3 * e.v + .4 * e.r) * (e.day + .9 * e.mor + .1 * e.eve)],
@@ -65,7 +65,7 @@ export class Sound {
     // 풀벌레·매미·빗방울·경운기: 만들어 둔 반복 소리. 먼 소리는 고역을 깎고 울림을 섞는다
     for (const [k, lp, rv] of [['night', 9000, .5], ['meadow', 9500, .25], ['cicada', 8000, .7], ['drops', 7000, .1], ['tractor', 900, .6], ['frogs', 5200, .35], ['maemi', 8500, .45], ['malmae', 7500, .5], ['train', 3800, .35]]) { L[k] = this.gain(); const f = this.filt('lowpass', lp); this.chain(L[k], f, this.master); const g = this.gain(rv); this.chain(f, g, this.rev); }
     // 비: 넓게 깔리는 빗소리 + 숲에서는 잎에 부딪는 낮은 결 + 젖은 노면을 가르는 물소리
-    { L.rain = this.gain(); this.chain(this.loop(white), this.filt('highpass', 1100), this.filt('lowpass', 6500), L.rain, this.master); L.canopy = this.gain(); this.chain(this.loop(pink, .9), this.filt('bandpass', 900, .5), L.canopy, this.master); L.spray = this.gain(); this.chain(this.loop(white, 1.1), this.filt('bandpass', 3600, .6), L.spray, this.master); }
+    { L.rain = this.gain(); this.chain(this.loop(white), this.filt('highpass', 1600), this.filt('lowpass', 4800), L.rain, this.master); L.canopy = this.gain(); this.chain(this.loop(pink, .9), this.filt('bandpass', 900, .5), L.canopy, this.master); L.spray = this.gain(); this.chain(this.loop(white, 1.1), this.filt('bandpass', 3600, .6), L.spray, this.master); }
     // 바람 부는 날: 벼와 억새의 마른 결, 전깃줄 우는 소리
     { L.reed = this.gain(); const f = (this.reedF = this.filt('bandpass', 4200, .8)); this.chain(this.loop(white, .9), f, L.reed, this.master); L.wire = this.gain(); this.wireF = [[210, 38, 1], [316, 46, .6], [427, 52, .35]].map(([fr, q, g]) => { const b = this.filt('bandpass', fr, q); this.chain(this.loop(pink), b, this.gain(g * 6), L.wire); return [b, fr]; }); L.wire.connect(this.master); L.wire.connect(this.rev); }
     L.birds = this.gain(1); L.birds.connect(this.master); const bs = this.gain(.9); L.birds.connect(bs); bs.connect(this.rev); this.nextEv = c.currentTime + 1; for (const k in this.pcm) this.hook(k);
@@ -88,17 +88,19 @@ export class Sound {
   }
   /** 열차: 가까울수록 커지고, 산에서 나올 때 멀리서 기적을 울린다 */
   rail(tr) { if (!this.ready) return; const t = this.ctx.currentTime, k = tr.run ? Math.pow(clamp(1 - (tr.dist - 6) / 260), 2.2) : 0; this.levels.train = k * .5; this.L.train.gain.setTargetAtTime(k * .5, t, .25); if (tr.horn && this.bufs.horn) { const s = this.ctx.createBufferSource(), a = this.gain(.11), f = this.filt('lowpass', 1700), w = this.gain(1.2); s.buffer = this.bufs.horn[0]; this.chain(s, f, a, this.master); this.chain(a, w, this.rev); s.start(t); s.onended = () => a.disconnect(); this.last.horn = t; } }
-  applyVol() { if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : this.vol * this.vol * 1.2, this.ctx.currentTime, .08); }
+  /* 일시정지: 소리를 줄인 뒤 오디오 장치까지 멈춘다 */
+  pause(on) { this.halt = on; clearTimeout(this.haltT); if (!this.ready) return; this.applyVol(); if (on) this.haltT = setTimeout(() => { if (this.halt) this.ctx.suspend(); }, 400); else this.ctx.resume().catch(() => {}); }
+  applyVol() { if (this.master) this.master.gain.setTargetAtTime(this.muted || this.halt ? 0 : this.vol * this.vol * 1.2, this.ctx.currentTime, .08); }
   update(r, w, timeKey, riverDist, wx = 'clear', windN = 1, rain = 0, sea = 'autumn', snow = 0) {
     if (!this.ready) return; const c = this.ctx, t = c.currentTime, L = this.L, S = (k, v, tc = .18) => { this.levels[k] = v; L[k].gain.setTargetAtTime(v, t, tc); }, v = r.v, q = clamp(v / 13), e = scene(w, timeKey, rain, windN, sea, snow, +(wx === 'cloud')), hush = 1 - .35 * snow, near = riverDist < 1e6 ? Math.pow(clamp(1 - (riverDist - 8) / 85), 2) : 0;
-    const gust = .72 + .28 * Math.sin(t * .7) * Math.sin(t * .31 + 1), blow = e.wind * (.45 + .55 * Math.pow(.5 + .5 * Math.sin(t * .53 + Math.sin(t * .19) * 2), 1.5)), calm = 1 - .45 * e.wind;
-    S('wind', .018 + Math.pow(q, 1.5) * .46 * gust + .15 * blow, .35); S('rumble', Math.pow(q, 1.8) * .32 * gust + .13 * blow, .35); this.windF.frequency.setTargetAtTime(260 + 850 * q + 260 * blow, t, .4);
-    S('leaves', (.010 + .05 * e.f + .015 * e.v) * (.7 + .5 * gust) * (1 + 3.2 * blow) * (1 - .5 * rain) * (1 - .6 * e.wi - .25 * e.sp) * hush, .6); S('reed', (.0025 + .034 * blow) * (e.v + .7 * e.r + .3 * e.m) * e.dry * (e.au + .8 * e.wi + .5 * e.su + .3 * e.sp), .6); this.reedF.frequency.setTargetAtTime(3400 + 1800 * blow, t, .5); S('wire', (.030 + .012 * e.wi) * Math.max(blow, .16 * e.wi) * (e.m + .6 * e.v + .4 * e.r), .8); for (const [b, f] of this.wireF) b.frequency.setTargetAtTime(f * (.92 + .16 * blow), t, .8);
-    S('tire', Math.pow(q, 1.15) * .11 * (r.rough ? 2.1 : 1) * (1 - .35 * rain) * (1 - .3 * snow), .12); this.tireF.frequency.setTargetAtTime(420 + 760 * q, t, .15); this.tireS.playbackRate.setTargetAtTime(.45 + .6 * q, t, .15); S('spray', rain * Math.pow(q, 1.3) * .055, .15);
-    S('rain', rain * (.013 + .005 * (e.v + e.r + e.m)), .8); S('canopy', rain * (.045 + .10 * e.f), .8); S('drops', rain * (.050 + .03 * e.f), .8);
+    const gust = .82 + .18 * Math.sin(t * .7) * Math.sin(t * .31 + 1), blow = e.wind * (.45 + .55 * Math.pow(.5 + .5 * Math.sin(t * .53 + Math.sin(t * .19) * 2), 1.5)), calm = 1 - .45 * e.wind;
+    S('wind', .018 + Math.pow(q, 1.5) * .24 * gust + .060 * blow, .35); S('rumble', Math.pow(q, 1.8) * .12 * gust + .028 * blow, .35); this.windF.frequency.setTargetAtTime(260 + 700 * q + 120 * blow, t, .4);
+    S('leaves', (.010 + .05 * e.f + .015 * e.v) * (.7 + .5 * gust) * (1 + 1.9 * blow) * (1 - .5 * rain) * (1 - .6 * e.wi - .25 * e.sp) * hush, .6); S('reed', (.0025 + .020 * blow) * (e.v + .7 * e.r + .3 * e.m) * e.dry * (e.au + .8 * e.wi + .5 * e.su + .3 * e.sp), .6); this.reedF.frequency.setTargetAtTime(3400 + 1800 * blow, t, .5); S('wire', (.012 + .006 * e.wi) * Math.max(blow, .16 * e.wi) * (e.m + .6 * e.v + .4 * e.r), .8); for (const [b, f] of this.wireF) b.frequency.setTargetAtTime(f * (.92 + .16 * blow), t, .8);
+    S('tire', Math.pow(q, 1.15) * .11 * (r.rough ? 2.1 : 1) * (1 - .35 * rain) * (1 - .3 * snow), .12); this.tireF.frequency.setTargetAtTime(420 + 760 * q, t, .15); this.tireS.playbackRate.setTargetAtTime(.45 + .6 * q, t, .15); S('spray', rain * Math.pow(q, 1.3) * .026, .15);
+    S('rain', rain * (.0045 + .0015 * (e.v + e.r + e.m)), .8); S('canopy', rain * (.012 + .028 * e.f), .8); S('drops', rain * (.024 + .016 * e.f), .8);
     const on = r.coasting ? 1 : 0; S('hub', on * (.040 + .040 * q), on ? .05 : .03); this.hub.playbackRate.setTargetAtTime(clamp(v / 2.12 * 36 * .02, .05, 6), t, .06); S('chain', r.cadence > .5 ? .009 + .013 * r.effort : 0, .08); this.chainL.frequency.setTargetAtTime(clamp(r.cadence * 5.4, 6, 60), t, .1);
     this.tireR.gain.setTargetAtTime(r.under ? 1.6 : 0, t, .12); this.body(r, t);
-    S('river', near * (.46 + .2 * rain) * (1 - .4 * e.wi), .5); // 비가 오면 물이 분다
+    S('river', near * (.46 + .06 * rain) * (1 - .4 * e.wi), .5); // 비가 오면 물이 분다
     S('night', (.010 + .055 * e.eve + .022 * e.mor + .02 * rain * (e.eve + .3)) * (.5 * e.f + .9 * e.v + .7 * e.r + .7 * e.m) * calm * (1 - .55 * rain) * (e.au + .55 * e.su), 1); S('meadow', (e.au + .6 * e.su) * e.dry * calm * (e.day + .45 * e.mor + .1 * e.eve) * .052 * (e.v + .6 * e.r + .5 * e.m + .1 * e.f), 1); S('cicada', e.au * e.dry * calm * (e.day + .25 * e.eve) * .034 * (e.f + .25 * e.r + .2 * e.m), 1);
     S('maemi', e.su * e.dry * calm * (e.day + .75 * e.mor + .15 * e.eve) * .046 * (e.f + .75 * e.m + .5 * e.r + .35 * e.v), 1); S('malmae', e.su * e.dry * calm * (e.day + .1 * e.mor + .25 * e.eve) * .024 * (.6 * e.f + e.m + .5 * e.r + .3 * e.v), 1.5);
     S('frogs', (e.sp + .8 * e.su) * (.9 * e.eve + .10 * e.mor + .04 * e.day + .45 * rain * (1 - .6 * e.eve)) * .085 * (e.v + .5 * e.r + .45 * e.m + .06 * e.f), 1.2);
