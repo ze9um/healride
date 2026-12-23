@@ -11,6 +11,18 @@ class Pad {
   done(peak = .9) { let m = 1e-6; for (const v of this.d) m = Math.max(m, Math.abs(v)); const k = peak / m; for (let i = 0; i < this.d.length; i++) this.d[i] *= k; return this.d; }
 }
 const S = {
+  // 페달: 신발과 크랭크에 힘이 실리는 "스윽" 한 번, 체인이 물리는 작은 결
+  pedal(sr, R) { const p = new Pad(sr, .42), k = .92 + R() * .16; return p.noise(.01, .30, 330 * k, 1.3, 1, { a: .11, r: .16, f2: 620 * k }, R).noise(.03, .24, 1500 * k, 1.1, .22, { a: .08, r: .13, f2: 2300 * k }, R).tone(.02, .2, (u) => 92 - 20 * u, .28, { a: .05, r: .12 }, R).noise(.05, .2, 3300, 3, .07, { a: .05, r: .1, am: [42, .9] }, R).done(.8); },
+  // 들숨: 콧속과 입천장을 스치는 바람, 끝으로 갈수록 높아진다
+  inhale(sr, R) { const p = new Pad(sr, 1.0), k = .95 + R() * .1; return p.noise(.01, .85, 900 * k, 1.5, .8, { a: .42, r: .2, f2: 1350 * k }, R).noise(.01, .85, 2500 * k, 2.4, .5, { a: .46, r: .18, f2: 3100 * k }, R).noise(.03, .8, 5200, 1.2, .12, { a: .5, r: .16 }, R).done(.8); },
+  // 날숨: 입을 조금 벌리고 "하아"
+  exhale(sr, R) { const p = new Pad(sr, 1.15), k = .95 + R() * .1; return p.noise(.01, 1.0, 860 * k, 2, 1, { a: .09, r: .72, f2: 620 * k }, R).noise(.01, .95, 1500 * k, 2.6, .55, { a: .09, r: .7, f2: 1180 * k }, R).noise(.01, .8, 2900 * k, 2.2, .24, { a: .07, r: .6, f2: 2300 * k }, R).done(.8); },
+  // "휴우~": 이 소리에서 우 소리로 입술이 모이며 길게 내려온다
+  hyu(sr, R) { const p = new Pad(sr, 1.9), k = .96 + R() * .08; p.noise(.01, .34, 2500 * k, 3, .9, { a: .06, r: .2, f2: 1500 * k }, R).noise(.01, .5, 380, 3, .5, { a: .08, r: .3 }, R).noise(.22, 1.5, 1300 * k, 3.4, .8, { a: .16, r: 1.1, f2: 640 * k }, R).noise(.2, 1.5, 400 * k, 3.4, .75, { a: .2, r: 1.05, f2: 320 * k }, R).noise(.2, 1.2, 2700, 1.4, .10, { a: .15, r: .9 }, R); return p.tone(.12, 1.0, (u) => (262 - 74 * u) * k, .20, { h: [1, .55, .16, .07, .03], a: .16, r: .7, br: .5, jit: .012 }, R).done(.8); },
+  // 디젤 기관차 기적: 멀리서 울리는 두 음
+  horn(sr, R) { const p = new Pad(sr, 3.2); for (const [o, d] of [[.02, .75], [1.0, 1.7]]) for (const [f, a] of [[311, 1], [370, .9], [466, .55]]) p.tone(o, d, (u) => f * (1 - .02 * Math.exp(-u * 18)), a * .4, { h: [.7, 1, .7, .45, .3, .2, .1], a: .05, r: .16, br: .12 }, R); return p.done(); },
+  // 열차 구름: 낮은 울림 위에 이음매를 넘는 "덜컹덜컹"
+  loopTrain(sr, R) { const T = 2.64, n = Math.round(T * sr), x = Math.round(.3 * sr), p = new Pad(sr, T + .3), d = p.d; let l = 0, m = 0; for (let i = 0; i < d.length; i++) { const w = R() * 2 - 1; l = (l + .03 * w) / 1.03; m += (w - m) * .12; d[i] = l * 1.6 + m * .16; } const o = new Float32Array(n); for (let i = 0; i < n; i++) { const t = i / x; o[i] = i < x ? d[i] * Math.sqrt(t) + d[n + i] * Math.sqrt(1 - t) : d[i]; } p.d = o; for (const b of [.05, 1.37]) for (const [q, a] of [[0, 1], [.13, .8], [.52, .9], [.65, .7]]) p.noise(b + q, .11, 190, 1.4, 1.5 * a, { a: .003, r: .09 }, R).noise(b + q, .05, 950, 1.6, .5 * a, { a: .002, r: .04 }, R); return p.done(); },
   // 까치: "깍깍깍깍" 거친 소리가 1초에 7번쯤
   magpie(sr, R) { const n = 4 + (R() * 5 | 0), p = new Pad(sr, n * .15 + .3); let t = .02; for (let i = 0; i < n; i++) { const f = 1150 + R() * 120, d = .075 + R() * .025; p.tone(t, d, (u) => f * (1.12 - .3 * u), .5, { h: [.5, 1, .75, .5, .3, .2], rough: [150 + R() * 30, .75], br: .9, a: .005, r: .02 }, R).noise(t, d, 2700, 2.2, 1.1, { am: [150, .7], r: .02 }, R); t += .125 + R() * .03; } return p.done(); },
   // 박새: "쯔삐 쯔삐 쯔삐"

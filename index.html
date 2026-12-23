@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>healride</title>
-<meta name="claude:search" content="한국 지방 도로를 달리는 3D 자전거 게임. 숲길, 들녘, 강변, 마을을 잇는 6.5 km 순환 코스와 갈림길 두 곳을 직접 또는 자동 운전으로 달린다. 1인칭과 3인칭 시점, 아침·오후·노을, 봄·여름·가을·겨울, 맑음·흐림·바람·비·눈, 계절마다 다른 새소리와 풀벌레. A 3D bicycle riding game, relaxing cycling simulator on a Korean rural road.">
+<meta name="claude:search" content="한국 지방 도로를 달리는 3D 자전거 게임. 숲길, 들녘, 강변, 마을을 잇는 6.5 km 순환 코스와 갈림길 세 곳을 직접 또는 자동 운전으로 달린다. 1인칭과 3인칭 시점, 아침·오후·노을, 봄·여름·가을·겨울, 맑음·흐림·바람·비·눈, 계절마다 다른 새소리와 풀벌레. A 3D bicycle riding game, relaxing cycling simulator on a Korean rural road.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%23f0c419'/><text x='16' y='22' font-size='14' font-weight='700' text-anchor='middle' fill='%2315233f'>731</text></svg>" />
 </head>
 <body>
@@ -25,6 +25,7 @@
     <button id="b-wx" title="날씨 바꾸기 (R)"><kbd>R</kbd><span></span></button>
     <div class="snd"><button id="b-mute" title="음소거 (M)"><kbd>M</kbd><span></span></button><input id="vol" type="range" min="0" max="100" value="50" aria-label="음량" /></div>
   </div>
+  <p id="safe" role="status"></p>
   <button id="fork" type="button" disabled><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 22V13M8 13V3M4.5 6.5 8 3l3.500 3.500M8 15c0-4 5-3 9-7M12.500 7.500 17.500 7.500 17.500 12.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><b></b><span></span><small></small></button>
   <p id="hint">A 자동 운전 &nbsp; ↑ 페달 &nbsp; ↓ 브레이크 &nbsp; ← → 조향 &nbsp; 드래그로 둘러보기</p>
 </section>

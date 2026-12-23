@@ -26,7 +26,7 @@ export const LENGTH = acc;
 export const N = Math.round(LENGTH / DS);
 export const STEP = LENGTH / N;
 /* 앞쪽 N칸은 순환 코스, 그 뒤는 샛길. 샛길의 s는 BR_BASE부터 시작해 순환 코스의 s와 겹치지 않는다 */
-const BR_BASE = 20000, ROOM = N + 2400, arr = () => new Float64Array(ROOM);
+const BR_BASE = 20000, ROOM = N + 4000, arr = () => new Float64Array(ROOM);
 export const PX = arr(), PZ = arr(), PY = arr(), TX = arr(), TZ = arr(), CURV = arr(), GRADE = arr();
 export const branches = []; // {name, s0, s1, base, end, off, n, step, keys}
 {
@@ -129,12 +129,12 @@ export function nearMain(x, z, o) { // {s, lat, y} 또는 null (약 70 m 이내)
 // 순환 코스의 오른쪽(안쪽)으로 완만하게 갈라져 나갔다가 같은 쪽에서 다시 합쳐진다.
 // 갈라지는 곳과 합쳐지는 곳은 중심선이 접하므로 좌표를 갈아타도 자전거가 튀지 않는다.
 export const FORK_R = 340; const FORK_X = 116; // 벌어지는 반지름, 순환 코스를 기준으로 그리는 길이
-function calm(u) { let best = 1e9, s = u * LENGTH; for (let d = -140; d <= 140; d += 10) { let k = 0; for (let e = -30; e < 120; e += 8) k = Math.max(k, Math.abs(curvature(u * LENGTH + d + e))); if (k < best - 1e-5) { best = k; s = u * LENGTH + d; } } return loop(s); }
-function addBranch({ name, eng, u0, u1, k, ys, keys }) {
-  const s0 = calm(u0), s1 = loop(calm(u1) + 90), P = []; // s0에서 갈라져 s1에서 합쳐진다
+function calm(u, R = 140) { let best = 1e9, s = u * LENGTH; for (let d = -R; d <= R; d += 10) { let k = 0; for (let e = -30; e < 120; e += 8) k = Math.max(k, Math.abs(curvature(u * LENGTH + d + e))); if (k < best - 1e-5) { best = k; s = u * LENGTH + d; } } return loop(s); }
+function addBranch({ name, eng, u0, u1, k, ys, keys, mid, half = ROAD_HALF, find }) { // mid: 가운데를 지날 점들, half: 포장 반폭
+  const s0 = calm(u0, find), s1 = loop(calm(u1, find) + 90), P = []; // s0에서 갈라져 s1에서 합쳐진다
   for (let x = 0; x <= FORK_X; x += 4) { const p = point(s0 + x, x * x / (2 * FORK_R)); P.push([p.x, p.z]); }
   const a = s0 / LENGTH, b = s1 / LENGTH + (s1 < s0 ? 1 : 0), A = a + 370 / LENGTH, B = b - 370 / LENGTH, m = 9;
-  for (let i = 0; i <= m; i++) { const t = i / m, q = raw((A + (B - A) * t) % 1), f = k(t); P.push([q[0] * f, q[1] * f]); }
+  if (mid) P.push(...mid); else for (let i = 0; i <= m; i++) { const t = i / m, q = raw((A + (B - A) * t) % 1), f = k(t); P.push([q[0] * f, q[1] * f]); }
   for (let x = FORK_X; x >= 0; x -= 4) { const p = point(s1 - x, x * x / (2 * FORK_R)); P.push([p.x, p.z]); }
   // 구심 캣멀롬 → 등간격 → 양 끝을 뺀 가운데만 평활
   const D = [], T = [0]; for (let i = 1; i < P.length; i++) T.push(T[i - 1] + Math.sqrt(Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])));
@@ -150,10 +150,20 @@ function addBranch({ name, eng, u0, u1, k, ys, keys }) {
   for (let i = 0; i < n; i++) { const p = off + Math.max(0, i - 1), q = off + Math.min(n - 1, i + 1), dx = PX[q] - PX[p], dz = PZ[q] - PZ[p], l = Math.hypot(dx, dz); TX[off + i] = dx / l; TZ[off + i] = dz / l; GRADE[off + i] = (PY[q] - PY[p]) / l; }
   for (const [i, s] of [[off, s0], [off + n - 1, s1]]) { frame(s, o); TX[i] = o.tx; TZ[i] = o.tz; GRADE[i] = o.grade; }
   for (let i = 0; i < n; i++) { const p = off + Math.max(0, i - 2), q = off + Math.min(n - 1, i + 2); CURV[off + i] = (TX[p] * TZ[q] - TZ[p] * TX[q]) / ((q - p) * step); }
-  const w0 = sectionWeights(s0), w1 = sectionWeights(s1); branches.push({ name, eng, s0, s1, base, end: base + L, off, n, step, len: L, keys: [[0, w0], ...keys, [1, w1]] });
+  const w0 = sectionWeights(s0), w1 = sectionWeights(s1); branches.push({ name, eng, half, s0, s1, base, end: base + L, off, n, step, len: L, keys: [[0, w0], ...keys, [1, w1]] });
 }
 addBranch({ name: '옛고개길', eng: 'Yetgogae-gil', u0: .165, u1: .425, k: (t) => .87 - .22 * Math.sin(Math.PI * t) + .026 * Math.sin(t * 15), ys: [[0, null], [.10, 52], [.38, 64], [.93, 23], [1, null]], keys: [[.08, [1, 0, 0, 0]], [.50, [1, 0, 0, 0]], [.68, [0, 1, 0, 0]], [.92, [0, 1, 0, 0]]] });
 addBranch({ name: '가로수길', eng: 'Garosu-gil', u0: .845, u1: .062, k: (t) => .87 - .21 * Math.sin(Math.PI * t) + .012 * Math.sin(t * 9 + 1), ys: [[0, null], [.12, 21], [.35, 24], [.62, 18.5], [.90, 25], [1, null]], keys: [[.14, [0, 1, 0, 0]], [.80, [0, 1, 0, 0]], [.93, [1, 0, 0, 0]]] });
+{ // 강변 자전거길: 하천 건너편 둔치. 하천이 순환 코스 안쪽으로 들어오기 전에 갈라져, 다시 나간 뒤에 합쳐지므로 물을 건너지 않는다
+  const mid = [], put = (u, lat) => { const p = point(u * LENGTH, lat); mid.push([p.x, p.z]); }; put(.506, 46);
+  for (let i = 0; i < river.length; i++) { const p = river[i]; if (p.u < .526 || p.u > .706 || i % 16) continue; const o = 21 + 2.6 * Math.sin(p.t * .011) + 1.4 * Math.sin(p.t * .027 + 1); mid.push([p.x - p.tz * o, p.z + p.tx * o]); }
+  put(.724, 54); put(.742, 42);
+  addBranch({ name: '강변 자전거길', eng: 'Riverside Bike Path', u0: .474, u1: .768, find: 40, half: 2.1, mid, ys: [[0, null], [.17, 10.6], [.80, 5.6], [1, null]], keys: [[.12, [0, 1, 0, 0]], [.22, [0, 0, 1, 0]], [.84, [0, 0, 1, 0]], [.95, [0, 0, 0, 1]]] });
+}
+/* 포장 반폭. 자전거길은 갈림목을 벗어난 뒤에 좁아진다 */
+export function halfAt(s) { const b = branchOf(wrapS(s)); if (!b || b.half === ROAD_HALF) return ROAD_HALF; const e = Math.min(s - b.base, b.end - s); return lerp(ROAD_HALF, b.half, smooth(150, 230, e)); }
+/* 폭이 다른 길의 횡거리를 2차로 도로의 횡거리로 옮긴다. 노견과 풀밭 규칙을 함께 쓰기 위해서다 */
+export function canon(s, lat) { const h = halfAt(s); if (h === ROAD_HALF) return lat; const a = Math.abs(lat); return Math.sign(lat) * (a < h ? a * ROAD_HALF / h : a + ROAD_HALF - h); }
 const brEnd = branches[branches.length - 1].off + branches[branches.length - 1].n - N, brIdx = raster((i) => PX[N + i], (i) => PZ[N + i], brEnd, 72);
 export function nearBranch(x, z, o) {
   let i = lookup(brIdx, x, z); if (i < 0) return null; i += N; let b = branches[0]; for (const q of branches) if (i >= q.off) b = q; const lo = b.off, hi = b.off + b.n - 1;
@@ -214,10 +224,10 @@ export function paddyAt(x, z, o) {
 }
 
 /* ---------- 지형 높이 ---------- */
-const F_ = {}, R_ = {}, B_ = {}, V_ = {}, D_ = {};
+const F_ = {}, R_ = {}, B_ = {}, V_ = {}, D_ = {}, Q_ = {}; let railIdx = null;
 const HP = [ // [왼쪽 시작거리, 오른쪽 시작거리, 높이, 폭]
   [9, 9, 130, 300], [200, 200, 250, 420], [12, 104, 200, 340], [105, 105, 190, 400]];
-export const mask = { forest: 0, paddy: 0, rock: 0, gravel: 0, road: 1e9, river: 1e9, lat: 0, s: 0, wy: 0 };
+export const mask = { forest: 0, paddy: 0, rock: 0, gravel: 0, road: 1e9, rail: 1e9, river: 1e9, lat: 0, s: 0, wy: 0 };
 /* 원경: 구례 분지를 둘러싼 실제 산줄기의 표고 (scripts/bake_dem.py) */
 const DM = { n: 0, H: null, half: 16000, floor: 38 };
 export async function loadDem(url) { const im = new Image(); im.src = url; await im.decode(); const n = im.width, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, n, n).data; DM.H = new Float32Array(n * n); for (let i = 0; i < n * n; i++) DM.H[i] = (d[i * 4] * 256 + d[i * 4 + 1]) / 20 - 100; DM.n = n; }
@@ -227,7 +237,7 @@ export function dem(x, z) { // 3차 B-스플라인으로 이어 격자 각이 �
 const NR = { a: 1e9, b: 1e9 };
 export function height(x, z) {
   const f = field(x, z, F_), r1 = nearMain(x, z, R_), r2 = nearBranch(x, z, B_), v = nearRiver(x, z, V_);
-  const d1 = r1 ? Math.abs(r1.lat) : 1e9, d2 = r2 ? Math.abs(r2.lat) : 1e9, r = d2 < d1 ? r2 : r1, d = r ? Math.min(d1, d2) : Math.abs(f.d), lat = r === r1 && r1 ? r1.lat : (r1 ? r1.lat : f.d) < 0 ? -d : d, both = r1 && r2, ws = [f.w0, f.w1, f.w2, f.w3]; NR.a = d1; NR.b = d2;
+  const d1 = r1 ? Math.abs(r1.lat) : 1e9, d2 = r2 ? Math.abs(canon(r2.s, r2.lat)) : 1e9, r = d2 < d1 ? r2 : r1, d = r ? Math.min(d1, d2) : Math.abs(f.d), lat = r === r1 && r1 ? r1.lat : (r1 ? r1.lat : f.d) < 0 ? -d : d, both = r1 && r2, ws = [f.w0, f.w1, f.w2, f.w3]; NR.a = d1; NR.b = d2;
   const wx = snoise(x * .0011 + 3, z * .0011) * 130, wz = snoise(x * .0011, z * .0011 + 7) * 130;
   const rg = ridged((x + wx) * .00082 + 5, (z + wz) * .00082 + 2, 5);
   const jitter = snoise(x * .012, z * .012) * 10; let hills = 0, fm = 0;
@@ -258,6 +268,8 @@ export function height(x, z) {
     if (d < 7) { forest = 0; paddy = 0; }
     mask.s = r.s;
   }
+  const q = railIdx && nearRail(x, z, Q_); mask.rail = 1e9;
+  if (q && !q.end) { const a = Math.abs(q.lat), toe = RAIL_TOP + .6 + Math.max(0, q.y - .55 - h) * 1.5; mask.rail = a - toe; if (mask.road > 9) h = Math.min(h, q.y - .75 + Math.max(0, a - 5) * .8); if (a < toe + 5) forest = 0; if (a < toe + 1.2) paddy = 0; }
   mask.forest = clamp(forest); mask.paddy = paddy; mask.gravel = gravel; mask.rock = rock; mask.road = d; mask.lat = lat; mask.wy = v ? v.y : -1e9; mask.w = ws; return h;
 }
 
@@ -271,7 +283,32 @@ export function bridgeAt(s) { for (const [a, b] of bridges) if (s > a - 4 && s <
 export const onBridge = (s, m = 0) => bridges.some(([a, b]) => s > a - m && s < b + m);
 /* 도로 띠의 노견 높이 (지형보다 위에 있을 때 식생이 앉을 면) */
 export function stripDrop(d) { return d < 3.62 ? -.018 * d : d < 4.3 ? lerp(-.065, -.12, (d - 3.62) / .68) : d < 5.6 ? lerp(-.12, -.29, (d - 4.3) / 1.3) : lerp(-.29, -1.1, (d - 5.6) / 1.6); }
-export function ground(x, z) { let h = height(x, z); if (NR.a < 7.2) h = Math.max(h, R_.y + stripDrop(NR.a)); if (NR.b < 7.2) h = Math.max(h, B_.y + stripDrop(NR.b)); return h; }
+export function ground(x, z) { let h = height(x, z); if (NR.a < 7.2) h = Math.max(h, R_.y + stripDrop(NR.a)); if (NR.b < 7.2) h = Math.max(h, B_.y + stripDrop(NR.b)); if (mask.rail < 0 && mask.road > 5.3 && !Q_.end) { const a = Math.abs(Q_.lat); h = Math.max(h, Q_.y - .55 - Math.max(0, a - RAIL_TOP) / 1.5); } return h; }
+/* 철길 둑이나 자갈 위인지. 바로 앞에서 height를 부른 지점을 본다 */
+export const onRail = (r = 0) => mask.rail < r; export const onBallast = () => mask.rail < 0 && Math.abs(Q_.lat) < RAIL_TOP;
 /* 포장면 높이: 갈림목에서는 순환 코스의 면을 그대로 쓰고 바깥쪽으로 갈수록 샛길의 면으로 넘어간다 */
 const _s1 = {}, _s2 = {};
-export function surface(x, z) { const a = nearMain(x, z, _s1), b = nearBranch(x, z, _s2), la = a ? Math.abs(a.lat) : 1e9; if (a && (la <= ROAD_HALF || !b || Math.abs(b.lat) > la)) return a.y + stripDrop(la); const own = b.y + stripDrop(Math.abs(b.lat)); return la < 9 ? lerp(a.y + stripDrop(ROAD_HALF), own, smooth(ROAD_HALF, 9, la)) : own; }
+export function surface(x, z) { const a = nearMain(x, z, _s1), b = nearBranch(x, z, _s2), la = a ? Math.abs(a.lat) : 1e9; if (a && (la <= ROAD_HALF || !b || Math.abs(b.lat) > la)) return a.y + stripDrop(la); const own = b.y + stripDrop(Math.abs(canon(b.s, b.lat))); return la < 9 ? lerp(a.y + stripDrop(ROAD_HALF), own, smooth(ROAD_HALF, 9, la)) : own; }
+
+/* ---------- 철길 ---------- */
+// 코스 안쪽 산의 터널에서 나와 도로 위를 건너고(굴다리), 왼쪽 논 너머를 도로와 나란히 달리다가 바깥쪽 산으로 들어간다.
+const RS = 4; export const RAIL_TOP = 3.4, CULV = { half: 4.75, ceil: 4.9, slab: .65, len: 5.7 }; // 노반 반폭, 굴다리 안쪽 반폭·높이·상판 두께·반길이
+export const rail = [], railX = []; // {x,z,y,tx,tz,s}, 도로와 만나는 곳 {s, i, yaw}
+export function nearRail(x, z, o) { if (!railIdx) return null; const i = lookup(railIdx, x, z); if (i < 0) return null; const p = rail[i], dx = x - p.x, dz = z - p.z, ds = dx * p.tx + dz * p.tz; o.lat = dx * -p.tz + dz * p.tx; o.i = i; o.s = p.s + ds; const q = rail[clamp(i + Math.sign(ds), 0, rail.length - 1)]; o.y = lerp(p.y, q.y, Math.min(1, Math.abs(ds) / RS)); o.end = (i === 0 && ds < -12) || (i === rail.length - 1 && ds > 12); return o; }
+{
+  const P = [[.3215, 190], [.3215, 90], [.322, 0], [.3225, -55], [.330, -118], [.345, -150], [.365, -152], [.385, -150], [.405, -165], [.425, -215], [.445, -320], [.462, -470]].map(([u, l]) => { const p = point(u * LENGTH, l); return [p.x, p.z]; });
+  let Q = []; const e = (j) => P[clamp(j, 0, P.length - 1)]; for (let i = 0; i < P.length - 1; i++) for (let k = 0; k < 40; k++) { const t = k / 40, [a, b, c, d] = [e(i - 1), e(i), e(i + 1), e(i + 2)]; Q.push([0, 1].map((n) => .5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t * t * t))); } Q.push(P[P.length - 1]);
+  const even = (Q) => { const C = [0]; for (let i = 1; i < Q.length; i++) C.push(C[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1])); const L = C[C.length - 1], n = Math.round(L / RS), o = []; let j = 0; for (let i = 0; i <= n; i++) { const w = L * i / n; while (j < Q.length - 2 && C[j + 1] < w) j++; const t = (w - C[j]) / (C[j + 1] - C[j] || 1); o.push([lerp(Q[j][0], Q[j + 1][0], t), lerp(Q[j][1], Q[j + 1][1], t)]); } return o; };
+  Q = even(Q); for (let k = 0; k < 160; k++) Q = Q.map((p, i) => (i && i < Q.length - 1 ? [0, 1].map((n) => .5 * p[n] + .25 * (Q[i - 1][n] + Q[i + 1][n])) : p)); Q = even(Q);
+  const n = Q.length, o = {}, g = []; const tan = (i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  for (let i = 0; i < n; i++) g.push(height(Q[i][0], Q[i][1]));
+  const X = []; for (let i = 1; i < n; i++) { const a = nearMain(Q[i - 1][0], Q[i - 1][1], {}), b = nearMain(Q[i][0], Q[i][1], o); if (a && b && a.lat * b.lat < 0 && Math.abs(a.lat) < 6) X.push([i, b.s, b.y]); }
+  // 노반 높이: 도로 위에서는 굴다리 높이를 지키고 그 사이는 완만하게 잇는다
+  const up = CULV.ceil + CULV.slab + 1.05, Y = Q.map((_, i) => { let k = 0; while (k < X.length && X[k][0] <= i) k++; const a = X[k - 1], b = X[k]; return (!a ? b[2] : !b ? a[2] : lerp(a[2], b[2], smooth(a[0], b[0], i))) + up; });
+  let lo = 0, hi = n - 1; for (let i = X[0][0] - 12; i > 0; i--) if (g[i] > Y[i] + 8.5) { lo = i; break; } for (let i = X[X.length - 1][0] + 30; i < n; i++) if (g[i] > Y[i] + 7.5) { hi = i; break; }
+  for (let i = lo; i <= hi; i++) { const [tx, tz] = tan(i); rail.push({ x: Q[i][0], z: Q[i][1], y: Y[i], tx, tz, s: (i - lo) * RS, g: g[i] }); }
+  for (const [i, s] of X) { const f = frame(s, {}); railX.push({ s, i: i - lo, yaw: f.yaw, x: f.x, z: f.z, y: f.y, sin: Math.abs(f.tx * rail[i - lo].tz - f.tz * rail[i - lo].tx) }); }
+  railIdx = raster((i) => rail[i].x, (i) => rail[i].z, rail.length, 40);
+}
+/* 굴다리 안쪽이면 1 */
+export const underRail = (s, m = 0) => railX.some((c) => Math.abs(s - c.s) < CULV.len + m);

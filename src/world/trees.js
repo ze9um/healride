@@ -1,6 +1,6 @@
 // 절차적 나무: 근거리 메시(2단계) + 원거리 임포스터(알베도/노멀 아틀라스)
 import * as THREE from 'three';
-import { height, mask, ground, WORLD, LENGTH, point, branches, nearMain, sectionWeights, onBridge, nearRoad, nearRiver } from './route.js';
+import { height, mask, ground, WORLD, LENGTH, point, halfAt, branches, nearMain, sectionWeights, onBridge, nearRoad, nearRiver } from './route.js';
 import { hook, U, SKY_GLSL, WIND_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { addIndex, useLods } from '../render/lod.js';
@@ -174,7 +174,7 @@ export class Forest {
     const r = rng(503), S = SPECIES, w = [0, 0, 0, 0], o = {}, put = (s, lat, R, sp, sc, tint, kind) => { const p = point(s, lat), m = nearMain(p.x, p.z, o); if ((m && Math.abs(m.lat) < 6.4) || clear.foot(p.x, p.z, R)) return; this.addFeature(p.x, p.z, sp, sc, r() * 6.28, tint, kind); };
     for (const b of branches) for (const side of [-1, 1]) {
       if (b === branches[1]) { for (let s = b.base + 95; s < b.end - 95; s += 8.5) put(s + r() * .5, side * (6.9 + r() * .3), .8, S.larch, 1.02 + r() * .16, null, 3); continue; }
-      for (let s = b.base + 40; s < b.end - 60; s += 2.4) { sectionWeights(s, w); const u = r(), v = r(), lat = side * (6.8 + r() * 4), k = r(); if (w[0] > .4) { if (u > .62) continue; const inn = Math.abs(lat) < 8.4; if (inn && k < .5) continue; put(s, lat, 1.6, v < .24 ? S.maple : v < .5 ? S.oak : v < .7 ? S.zelkova : v < .86 ? S.redpine : S.sapling, .76 + k * .42); } else if (u < .1) put(s, side * (7.6 + k), 2.4, v < .7 ? S.maple : S.zelkova, .74 + k * .3); }
+      for (let s = b.base + 40; s < b.end - 60; s += 2.4) { sectionWeights(s, w); const u = r(), v = r(), lat = side * (6.8 + r() * 4), k = r(); if (w[0] > .4) { if (u > .62) continue; const inn = Math.abs(lat) < 8.4; if (inn && k < .5) continue; put(s, lat, 1.6, v < .24 ? S.maple : v < .5 ? S.oak : v < .7 ? S.zelkova : v < .86 ? S.redpine : S.sapling, .76 + k * .42); } else if (u < .1) { const v2 = nearRiver(point(s, side * 6).x, point(s, side * 6).z, {}); if (halfAt(s) < 3.5 && side < 0 && v2 && u > .03) continue; put(s, side * (7.6 + k - (3.6 - halfAt(s))), 2.4, v < .4 ? S.maple : v < .7 ? S.sapling : S.zelkova, .74 + k * .3); } }
     }
   }
   /* 길가 떨기나무 줄: 봄에는 개나리, 다른 계절에는 푸른 덤불 */

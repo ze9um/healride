@@ -1,6 +1,6 @@
 // 도로 띠, 다리, 가드레일, 하천 수면
 import * as THREE from 'three';
-import { branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
+import { halfAt, canon, underRail, branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
 import { hook, U, SKY_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { S } from './season.js';
@@ -26,7 +26,7 @@ export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 
         vec3 nt = texture2D(tN, p*.0031).rgb, nz = texture2D(tN, p*.021).rgb, nl = texture2D(tN, p*.0037+.3).rgb; vec3 mk = texture2D(tK, uv/12.).rgb, mk2 = texture2D(tK, uv/41.+.37).rgb;
         vec3 as = texture2D(tA, uv*.5).rgb; float av = dot(as, vec3(.333)); as = mix(as, vec3(.118), smoothstep(12.,70.,dist)*.5);
         as *= .90 + .2*mk2.b + .04*nl.r; as *= vec3(1.02,1.,.97);
-        float wt = exp(-pow((mod(al,3.2)-.85)/.3,2.)) + exp(-pow((mod(al,3.2)-2.4)/.3,2.)); as *= 1. - .13*wt*(.6+.6*mk.b); // 바퀴 자국
+        float wt = exp(-pow((mod(al,3.2)-.85)/.3,2.)) + exp(-pow((mod(al,3.2)-2.4)/.3,2.)); if(vR.z > 2.5) { wt = 0.; as = mix(as, vec3(dot(as,vec3(.333)))*vec3(1.22,.86,.74)*1.12, .75); } as *= 1. - .13*wt*(.6+.6*mk.b); // 바퀴 자국
         as *= 1. - .09*mk.g*mk2.g; as *= 1. - .1*exp(-pow((al-1.62)/.35,2.))*mk2.g;
         // 덧씌우기 보수 자국
         float seg = floor(s/53.), h = fract(sin(seg*12.99)*43758.5); float pc = step(.62,h); vec2 pq = vec2(l - (h>.8?1.7:-1.75), s - (seg+.5)*53. - (h-.8)*60.); vec2 hs = vec2(1.25, 2.+h*5.); float inb = pc*smoothstep(.03,.0,max(abs(pq.x)-hs.x, abs(pq.y)-hs.y)); float edgeb = pc*smoothstep(.022,.006,abs(max(abs(pq.x)-hs.x, abs(pq.y)-hs.y)));
@@ -34,7 +34,7 @@ export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 
         float crack = max(mk.r*(1.-inb), texture2D(tK, uv/12.*.53+.21).r*.5)*smoothstep(90.,20.,dist); as = mix(as, vec3(.028), crack*.8); // 균열
         // 차선: 황색 중앙선, 백색 길가장자리선. 마모와 골재가 비친다
         float wear = smoothstep(.12,.5, mk.b*.7 + av*.9 - crack*.5 + .12) * (.74+.26*mk2.b);
-        float ce = vR.z, y; float dbl = band(al, .13, .06), one = band(l, 0., .075), dash = one*smoothstep(-.02,.02, 2.5-abs(mod(s,8.)-4.)*1.-.0); y = ce < .5 ? dash : ce < 1.5 ? one : dbl;
+        float ce = vR.z, y; bool bk = ce > 2.5; if(bk) ce = 0.; float dbl = band(al, .13, .06), one = band(l, 0., .075), dash = one*smoothstep(-.02,.02, 2.5-abs(mod(s,8.)-4.)*1.-.0); y = ce < .5 ? dash : ce < 1.5 ? one : dbl;
         float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
         as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, whi*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
         // 길가 흙·풀 침범
@@ -59,12 +59,12 @@ export function buildRoad(scene) {
   for (const P of [{ n: N, step: STEP, base: 0 }, ...branches.map((b) => ({ n: b.n - 1, step: b.step, base: b.base, b }))]) for (let c = 0; c < P.n; c += CH) {
     const pos = [], nor = [], ar = [], at = [], aj = [], ix = [], rows = Math.min(CH, P.n - c) + 1;
     for (let r = 0; r < rows; r++) {
-      const s0 = (c + r) * P.step, s = P.b ? Math.min(P.base + s0, P.b.end - 1e-3) : s0; frame(s, f); const br = bridgeAt(s), ct = centerType(s);
+      const s0 = (c + r) * P.step, s = P.b ? Math.min(P.base + s0, P.b.end - 1e-3) : s0; frame(s, f); const br = bridgeAt(s), hw = halfAt(s), nar = 3.6 - hw, bike = nar > .01 ? 1 - (hw - 2.1) / 1.5 : 0, ct = bike > .5 ? 3 : centerType(s), un = underRail(s, .5);
       for (let k = 0; k < W; k++) {
-        let l = LAT[k], a = Math.abs(l), y = stripDrop(a);
+        let l = LAT[k], a = Math.abs(l), y = stripDrop(a); if (nar > .01) l = Math.sign(l) * (a <= 3.6 ? a * hw / 3.6 : a - nar);
         if (br > .02 && a > 4.31) { l = Math.sign(l) * (4.3 + (a - 4.3) * (1 - Math.min(1, br * 4))); y = y * (1 - br) - br * .9; }
         const x = f.x + f.rx * l, z = f.z + f.rz * l, q = (P.b ? nearMain : nearBranch)(x, z, o), near = q && Math.abs(q.lat) < 14, h = P.b && near && a <= 4.3 ? surface(x, z) : f.y + y;
-        pos.push(x, h, z); aj.push(P.b ? 1000 + (near ? Math.abs(q.lat) : 99) : near ? q.lat : 99); const sl = a > 4.2 ? .1 * Math.sign(l) : a > .5 ? .018 * Math.sign(l) : 0; const n = new THREE.Vector3(f.rx * sl - f.tx * f.grade, 1, f.rz * sl - f.tz * f.grade).normalize(); nor.push(n.x, n.y, n.z); ar.push(LAT[k], s0, ct, br > .3 ? 1 : 0); at.push(f.tx, f.grade, f.tz);
+        pos.push(x, h, z); aj.push(P.b ? 1000 + (near ? Math.abs(q.lat) : 99) : near ? q.lat : 99); const sl = a > 4.2 ? .1 * Math.sign(l) : a > .5 ? .018 * Math.sign(l) : 0; const n = new THREE.Vector3(f.rx * sl - f.tx * f.grade, 1, f.rz * sl - f.tz * f.grade).normalize(); nor.push(n.x, n.y, n.z); ar.push(LAT[k], s0, ct, br > .3 || un ? 1 : 0); at.push(f.tx, f.grade, f.tz);
       }
       if (r) for (let k = 0; k < W - 1; k++) { const a = (r - 1) * W + k, b = a + W; ix.push(a, a + 1, b, a + 1, b + 1, b); }
     }
@@ -79,8 +79,8 @@ export function railRuns() {
   const runs = [], f = {}, q = {};
   for (const P of [{ base: 0, len: LENGTH }, ...branches]) for (const side of [-1, 1]) {
     let cur = null; const flags = [], D = STEP * 2, cnt = Math.floor(P.len / D), S = (i) => P.base + i * D, other = P.base ? nearMain : nearBranch, cut = (i) => { frame(S(i), f); const o = other(f.x + f.rx * side * 4.8, f.z + f.rz * side * 4.8, q); return !!o && Math.abs(o.lat) < 8; };
-    for (let i = 0; i < cnt; i++) { frame(S(i), f); let need = false; if (!onBridge(S(i), 2)) { const h = height(f.x + f.rx * side * 12, f.z + f.rz * side * 12), v = nearRiver(f.x + f.rx * side * 20, f.z + f.rz * side * 20, {}); need = f.y - h > 1.7 || (v && Math.abs(v.d) < 34 && side > 0); } flags.push(need); }
-    const n = flags.length, sm = flags.map((_, i) => { if (onBridge(S(i), 2) || cut(i)) return false; for (let k = -6; k <= 6; k++) if (flags[P.base ? Math.max(0, Math.min(n - 1, i + k)) : (i + k + n) % n]) return true; return false; });
+    for (let i = 0; i < cnt; i++) { frame(S(i), f); let need = false; if (!onBridge(S(i), 2) && halfAt(S(i)) > 3.55 && !underRail(S(i), 9)) { const h = height(f.x + f.rx * side * 12, f.z + f.rz * side * 12), v = nearRiver(f.x + f.rx * side * 20, f.z + f.rz * side * 20, {}); need = f.y - h > 1.7 || (v && Math.abs(v.d) < 34 && side > 0); } flags.push(need); }
+    const n = flags.length, sm = flags.map((_, i) => { if (onBridge(S(i), 2) || cut(i) || underRail(S(i), 9) || halfAt(S(i)) < 3.55) return false; for (let k = -6; k <= 6; k++) if (flags[P.base ? Math.max(0, Math.min(n - 1, i + k)) : (i + k + n) % n]) return true; return false; });
     for (let i = 0; i < n; i++) { if (sm[i] && !cur) cur = [side, S(i)]; if ((!sm[i] || i === n - 1) && cur) { cur.push(S(i)); if (cur[2] - cur[1] > 28) runs.push(cur); cur = null; } }
   }
   return runs;
