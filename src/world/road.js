@@ -33,13 +33,13 @@ export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 
         // 덧씌우기 보수 자국
         float seg = floor(s/53.), h = fract(sin(seg*12.99)*43758.5); float pc = step(.62,h); vec2 pq = vec2(l - (h>.8?1.7:-1.75), s - (seg+.5)*53. - (h-.8)*60.); vec2 hs = vec2(1.25, 2.+h*5.); float inb = pc*smoothstep(.03,.0,max(abs(pq.x)-hs.x, abs(pq.y)-hs.y)); float edgeb = pc*smoothstep(.022,.006,abs(max(abs(pq.x)-hs.x, abs(pq.y)-hs.y)));
         as = mix(as, as*vec3(.80,.80,.82), inb*.9); as *= 1.-.42*edgeb;
-        if(vR.z > 3.5){ /* 나무 데크: 길을 가로지른 널 */ float pw = s/.145, pi = floor(pw), pf = fract(pw), r1 = fract(sin(pi*12.99)*43758.5); vec3 wd = mix(vec3(.17,.115,.075), vec3(.27,.20,.14), r1)*(.72+.55*texture2D(tN, vec2(l*.35+r1*7., s*2.3)).r); float gp = smoothstep(.0,.07,pf)*smoothstep(1.,.93,pf); as = mix(vec3(.21,.15,.105), wd*mix(.28,1.,gp), smoothstep(60.,14.,dist)); inb = 1.; edgeb = 0.; mk.r = 0.; }
+        if(vR.z > 3.5){ /* 물가 데크: 붉은 갈색 도막 포장. 2 m마다 이음매가 있고 바퀴가 지나는 곳이 바랜다 */ float pj = abs(mod(s, 2.)-1.); vec3 wd = mix(vec3(.150,.082,.062), vec3(.185,.112,.088), nz.r)*(.86+.28*mk2.b); wd = mix(wd, wd*1.22+.012, exp(-pow((al-.95)/.45,2.))*.5); as = wd*mix(.62, 1., smoothstep(.985,.965,pj))*(.93+.14*texture2D(tN,p*1.9).r); inb = 1.; edgeb = 0.; mk.r = 0.; }
         float crack = vR.z > 3.5 ? 0. : max(mk.r*(1.-inb), texture2D(tK, uv/12.*.53+.21).r*.5)*smoothstep(90.,20.,dist); as = mix(as, vec3(.028), crack*.8); // 균열
         // 차선: 황색 중앙선, 백색 길가장자리선. 마모와 골재가 비친다
         float wear = smoothstep(.12,.5, mk.b*.7 + av*.9 - crack*.5 + .12) * (.74+.26*mk2.b);
         float ce = vR.z, y; bool bk = ce > 2.5; if(bk) ce = 0.; float dbl = band(al, .13, .06), one = band(l, 0., .075), dash = one*smoothstep(-.02,.02, 2.5-abs(mod(s,8.)-4.)*1.-.0); y = ce < .5 ? dash : ce < 1.5 ? one : dbl;
-        float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); if(vR.z > 3.5) w = 0.; vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
-        as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, whi*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
+        float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); float blu = vR.z > 2.5 && vR.z < 3.5 && l > 0. ? 1. : 0.; vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
+        as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, mix(whi, vec3(.035,.20,.46), blu)*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
         // 길가 흙·풀 침범
         float cw = min(vR.w, 1.), dz = max(vR.w-1., 0.); float ae = min(al, mix(9., oj, mth)); float ed = 0., vg = 0.; vec3 col = as;
         if(ae > 2.75){ // 길섶 재질은 길섶에서만 읽는다. 화면을 가장 넓게 덮는 아스팔트가 가벼워진다

@@ -44,8 +44,8 @@ def blur(P, sig, keep=True):
     r = int(sig * 3); k = np.exp(-.5 * (np.arange(-r, r + 1) / sig) ** 2); k /= k.sum(); f = lambda v: np.convolve(np.r_[2 * v[0] - v[r:0:-1], v, 2 * v[-1] - v[-2:-r - 2:-1]], k, 'valid'); return np.c_[tuple(f(c) for c in P.T)] if P.ndim > 1 else f(P)
 BAN = {'track', 'path', 'steps', 'service', 'motorway'}
 pt = lambda lo, la: (X(lo), Z(la))
-# 의암호 순환 자전거길 27.8 km 가운데 11.4~19.0 km (현암리 → 붕어섬 → 삼악산 아래 → 신연교 → 의암스카이워크)
-loop = np.array(json.load(open(SRC + 'cc.json'))['의암호'][:2]).T[1140:1904]; loop = np.c_[X(127.70 + loop[:, 0] / (111320 * math.cos(math.radians(37.88)))), Z(37.88 + loop[:, 1] / 111000)]
+# 의암호 순환 자전거길 27.8 km(uiam_loop.json: 10 m 간격, 동경 127.70 북위 37.88에서 잰 m) 가운데 11.4~19.5 km (현암리 → 붕어섬 → 삼악산 아래 → 신연교 → 의암스카이워크)
+loop = np.array(json.load(open(ROOT + 'scripts/uiam_loop.json'))).T[1140:1952]; loop = np.c_[X(127.70 + loop[:, 0] / (111320 * math.cos(math.radians(37.88)))), Z(37.88 + loop[:, 1] / 111000)]
 path = even(blur(even(loop, 2), 5), 2)
 car = graph(lambda p: 0 if p['class'] in BAN | {'cycleway', 'footway'} else 1 if name(p) in ('박사로', 'Baksa-ro') or '403' in str(p['routes']) else 5)
 road = route(car, [pt(127.6871, 37.8870), pt(127.6735, 37.8571), pt(127.6735, 37.8397), pt(127.6715, 37.8352)])
@@ -92,9 +92,10 @@ old = next(g for p, g in seg if name(p) == '옛경춘로' and g.distance(line) <
 def beside(road, a, b):
     road = even(road, 4); KT_ = KT
     for _ in range(6):
-        D, I = KT_.query(road); lat = ((road - path[I]) * right[I]).sum(1); push = np.where((D < 14) & (I * 2 < b) & (I * 2 > a), np.maximum(0, 6.2 - lat), 0); road = even(blur(road + right[I] * push[:, None], 3), 4)
+        D, I = KT_.query(road); lat = ((road - path[I]) * right[I]).sum(1); push = np.where((D < 14) & (I * 2 < b) & (I * 2 > a), np.maximum(0, 7.1 - lat), 0); road = even(blur(road + right[I] * push[:, None], 3), 4)
     D, I = KT_.query(road); ry = blur(np.clip((at(H, road[:, 0], road[:, 1], 16) - WL) * .42, 3.4, 30), 20); k = np.clip((D - 9) / 30, 0, 1); return road, blur(y[I] * (1 - k) + ry * k, 6), D
-road, ry, D = beside(road, -1, br[-1][0] - 10); road2, ry2, D2 = beside(old, br[-1][1] + 25, 1e9)
+sy = next(b for b in br if b[2] == 'road')  # 신연교
+road, ry, D = beside(road, -1, sy[0] - 10); road2, ry2, D2 = beside(old, sy[1] + 25, br[-2][0] - 90)
 print('다리', br, '길 km', line.length / 1000, '차도 km', LineString(road).length / 1000, '최소 간격', D.min(), D2.min(), '옛경춘로', len(road2) * 4)
 for i in range(0, len(path), 250): print(i * 2, '물가', round(float(d[i]), 1), '높이', round(float(y[i]), 1), '차도까지', round(LineString(road).distance(Point(path[i])), 1), end=' | ')
 print()

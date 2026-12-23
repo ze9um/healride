@@ -38,7 +38,7 @@ function near(C, A, x, z, o) { let i = look(A, x, z); if (i < 0) return null; fo
 export const nearMain = (x, z, o) => near(M, idxM, x, z, o), nearCar = (x, z, o) => { const a = near(car, idxC, x, z, o), b = near(old, idxO, x, z, o2); if (b && (!a || Math.abs(b.lat) < Math.abs(a.lat))) { Object.assign(o, o2); o.old = true; return o; } o.old = false; return a; }, nearBranch = () => null, nearRoad = nearMain, nearDeck = nearMain;
 /* 신연교는 자전거길이 따로 없는 차도다. 그 위에서만 길이 넓어진다 */
 export const bridges = D.bridges.map(([a, b]) => [a, b]), KIND = D.bridges.map((b) => b[2]); const wideB = D.bridges.find((b) => b[2] === 'road');
-export const halfAt = (s) => lerp(HALF, ROAD_HALF, smooth(wideB[0] - 2, wideB[0] + 16, s) * (1 - smooth(wideB[1] - 16, wideB[1] + 2, s))), canon = (s, lat) => { const a = Math.abs(lat), h = halfAt(s); return Math.sign(lat) * (a < h ? a * ROAD_HALF / h : a + ROAD_HALF - h); };
+export const halfAt = (s) => lerp(HALF, ROAD_HALF, smooth(wideB[0] - 2, wideB[0] + 16, s) * (1 - smooth(wideB[1] - 28, wideB[1] + 2, s))), canon = (s, lat) => { const a = Math.abs(lat), h = halfAt(s); return Math.sign(lat) * (a < h ? a * ROAD_HALF / h : a + ROAD_HALF - h); };
 /* 차도까지 남는 자리: 자전거길 띠의 오른쪽 섶이 끝나는 곳 (없으면 5.7) */
 const g1 = {}, g2 = {};
 export const gapR = (s) => { const f = frame(s, g1), c = nearCar(f.x, f.z, g2); return c && !c.end && c.lat < 0 && -c.lat < 17 ? HALF + Math.max(.2, (-c.lat - HALF - ROAD_HALF) / 2) : 5.7 + halfAt(s) - HALF; };
