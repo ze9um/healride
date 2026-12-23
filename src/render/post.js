@@ -56,7 +56,8 @@ export class Post {
   inner(w, h) { this.main.setSize(w, h); this.iw = w; this.ih = h; } // 화면 해상도와 누적 화면은 그대로라 바뀌는 순간이 보이지 않는다
   size(w, h, iw = w, ih = h) { this.inner(iw, ih); for (const t of this.h) t.setSize(w, h); this.reset = true; const q = (t, k) => t.setSize(Math.max(2, w >> k), Math.max(2, h >> k)); q(this.a, 2); q(this.b, 2); q(this.c, 3); q(this.d, 3); this.w = w; this.h_ = h; this.comp.uniforms.res.value.set(w, h); }
   aa(n) { if (this.main.samples === n) return; this.main.samples = n; this.main.dispose(); U.uCv.value = n ? 0 : 1; }
-  pass(m, target) { this.quad.material = m; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
+  screen() { const v = this.vp; if (v) { this.r.setViewport(...v); this.r.setScissor(...v); this.r.setScissorTest(true); } this.r.setRenderTarget(null); } // 입체 화면에서는 눈마다 제 자리에만 그린다
+  pass(m, target) { this.quad.material = m; if (target) this.r.setRenderTarget(target); else this.screen(); this.r.render(this.scene, this.cam); }
   render(scene, camera, atm, dt = 1 / 60) {
     const r = this.r, P = camera.projectionMatrix, e = P.elements, e8 = e[8], e9 = e[9], H = (i, b) => { let f = 1, v = 0; while (i > 0) { f /= b; v += f * (i % b); i = Math.floor(i / b); } return v - .5; };
     this.PV.multiplyMatrices(P, camera.matrixWorldInverse); if (this.reset) this.prev.copy(this.PV); this.iP.copy(this.PV).invert(); this.M.copy(this.iP).premultiply(this.prev); this.prev.copy(this.PV);
@@ -70,6 +71,6 @@ export class Post {
     this.rays.uniforms.sun.value.set(s.x * .5 + .5, s.y * .5 + .5, vis); this.rays.uniforms.asp.value = this.w / this.h_; this.rays.uniforms.t.value = this.a.texture; if (vis > .002) { this.pass(this.rays, this.b); this.rayOn = true; } else if (this.rayOn !== false) { this.rayOn = false; r.setRenderTarget(this.b); r.setClearColor(0, 1); r.clear(); } // 해를 등지고 달리면 빛줄기 계산을 건너뛴다
     const B = this.blur.uniforms; B.t.value = this.a.texture; B.th.value = 1.25; B.d.value.set(1 / this.c.width, 0); this.pass(this.blur, this.c); B.th.value = 0; B.t.value = this.c.texture; B.d.value.set(0, 1 / this.c.height); this.pass(this.blur, this.d); B.t.value = this.d.texture; B.d.value.set(2.4 / this.c.width, 0); this.pass(this.blur, this.c); B.t.value = this.c.texture; B.d.value.set(0, 2.4 / this.c.height); this.pass(this.blur, this.d);
     const C = this.comp.uniforms; C.t.value = out.texture; C.bl.value = this.d.texture; C.ry.value = this.b.texture; C.ex.value = atm.exposure; C.warm.value = atm.warm; C.sp.value = this.blurOn && dt > .001 ? .0065 / dt : 0; C.dp.value = this.main.depthTexture; this.pass(this.comp, null);
-    if (this.overlay.visible && this.overlay.children.length) { const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(null); r.render(this.overlay, camera); r.autoClear = ac; }
+    if (this.overlay.visible && this.overlay.children.length) { const ac = r.autoClear; r.autoClear = false; this.screen(); r.render(this.overlay, camera); r.autoClear = ac; }
   }
 }

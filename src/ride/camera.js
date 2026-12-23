@@ -5,7 +5,7 @@ const smooth = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export class CamRig {
   constructor(dom, aspect) {
-    this.cam = new THREE.PerspectiveCamera(56, aspect, .12, 24000); this.fp = false; this.look = { yaw: 0, pitch: 0, ty: 0, tp: 0, idle: 9, drag: false }; this.yaw = null; this.t = 0; this.pos = V(0, 0, 0); this.back = 4.3; this.zoom = 1; let px, py;
+    this.cam = new THREE.PerspectiveCamera(56, aspect, .12, 24000); this.fp = false; this.look = { yaw: 0, pitch: 0, ty: 0, tp: 0, idle: 9, drag: false }; this.yaw = null; this.t = 0; this.pos = V(0, 0, 0); this.back = 4.3; this.calm = false; /* 입체 화면: 흔들림·기울기·화각 변화를 꺼 어지럽지 않게 */ this.zoom = 1; let px, py;
     dom.addEventListener('pointerdown', (e) => { this.look.drag = true; px = e.clientX; py = e.clientY; dom.setPointerCapture(e.pointerId); dom.classList.add('drag'); });
     dom.addEventListener('pointermove', (e) => { if (!this.look.drag) return; this.look.ty -= (e.clientX - px) * .0042; this.look.tp = clamp(this.look.tp - (e.clientY - py) * .003, -.7, .6); px = e.clientX; py = e.clientY; this.look.idle = 0; });
     const up = () => { this.look.drag = false; dom.classList.remove('drag'); }; dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up);
@@ -13,14 +13,14 @@ export class CamRig {
   }
   update(dt, r, snap) {
     const L = this.look; this.t += dt; if (!L.drag) L.idle += dt; if (L.idle > 3.5) { const k = 1 - Math.exp(-dt * .9); L.ty = Math.atan2(Math.sin(L.ty), Math.cos(L.ty)); L.ty -= L.ty * k; L.tp -= L.tp * k; }
-    const kl = 1 - Math.exp(-dt * 11); L.yaw += (L.ty - L.yaw) * kl; L.pitch += (L.tp - L.pitch) * kl; const cam = this.cam, buzz = Math.min(1, r.v / 9);
+    const kl = 1 - Math.exp(-dt * 11); L.yaw += (L.ty - L.yaw) * kl; L.pitch += (L.tp - L.pitch) * kl; const cam = this.cam, calm = this.calm, buzz = calm ? 0 : Math.min(1, r.v / 9), ef = calm ? 0 : r.effort;
     if (this.fp) {
-      const bob = Math.sin(r.phase * 2) * .006 * r.effort, sway = Math.sin(r.phase) * .009 * r.effort, vib = snoise(this.t * 9, 1) * .0022 * buzz, h = 1.61 + bob + vib, sl = Math.sin(r.lean * .85);
+      const bob = Math.sin(r.phase * 2) * .006 * ef, sway = Math.sin(r.phase) * .009 * ef, vib = snoise(this.t * 9, 1) * .0022 * buzz, h = 1.61 + bob + vib, sl = Math.sin(r.lean * .85);
       const rx = Math.cos(r.yaw), rz = -Math.sin(r.yaw), fx = -Math.sin(r.yaw), fz = -Math.cos(r.yaw), o = .15 + .16 * (this.fwd = smooth(Math.max(-L.pitch / .4, Math.abs(Math.atan2(Math.sin(L.yaw), Math.cos(L.yaw))) / .7))); /* 고개를 숙이거나 돌리면 눈이 앞으로 나가 어깨가 뒤로 빠진다. */ /* 눈은 실제 머리 자리에 둔다. 어깨와 소매가 화면 아래 모서리로 들어온다 */ cam.position.set(r.x + rx * (sl * h + sway) + fx * o, r.y + h * Math.cos(r.lean) + o * Math.sin(r.pitch), r.z + rz * (sl * h + sway) + fz * o);
-      const turn = clamp(curvature(r.s + 9) * 7, -.13, .13); this.ft = lerp(this.ft ?? turn, turn, 1 - Math.exp(-dt * 2)); cam.rotation.order = 'YXZ'; cam.rotation.y = r.yaw + L.yaw - this.ft; cam.rotation.x = clamp(r.pitch - .56 + L.pitch + vib * .8, -1.35, 1.2); cam.rotation.z = -r.lean * .55 + sway * .35; cam.fov += ((cam.aspect < .8 ? 84 : 76) + Math.min(r.v, 14) * .5 - cam.fov) * (snap ? 1 : 1 - Math.exp(-dt * 6)); this.yaw = null;
+      const turn = clamp(curvature(r.s + 9) * 7, -.13, .13); this.ft = lerp(this.ft ?? turn, turn, 1 - Math.exp(-dt * 2)); cam.rotation.order = 'YXZ'; cam.rotation.y = r.yaw + L.yaw - this.ft; cam.rotation.x = clamp(r.pitch - (calm ? .49 : .56) + L.pitch + vib * .8, -1.35, 1.2); cam.rotation.z = calm ? 0 : -r.lean * .55 + sway * .35; cam.fov += ((cam.aspect < .8 ? 84 : 76) + (calm ? -1 : Math.min(r.v, 14) * .5) - cam.fov) * (snap ? 1 : 1 - Math.exp(-dt * 6)); this.yaw = null;
     } else {
       if (this.yaw === null || snap) { this.yaw = r.yaw; this.py = r.pitch; this.pos.set(r.x, r.y, r.z); } let dy = r.yaw - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * (1 - Math.exp(-dt * 2.6)); this.py += (r.pitch - this.py) * (1 - Math.exp(-dt * 2)); const a = this.yaw + L.yaw, D = (this.back - .35 + r.v * .03) * this.zoom, el = .165 - L.pitch - this.py * .75, tx = r.x, ty = r.y + 1.18, tz = r.z;
-      const ce = Math.cos(el), side = .42; let x = tx + Math.sin(a) * D * ce + Math.cos(a) * side, z = tz + Math.cos(a) * D * ce - Math.sin(a) * side, y = ty + Math.sin(el) * D + .06; y += snoise(this.t * .8, 4) * .018 * buzz; y = Math.max(y, ground(x, z) + .35); cam.position.set(x, y, z); cam.up.set(0, 1, 0); cam.lookAt(tx + Math.cos(a) * side * .75, ty + .3, tz - Math.sin(a) * side * .75); cam.rotateZ(-r.lean * .12); cam.fov += (54 + Math.min(r.v, 14) * 1.15 - cam.fov) * (snap ? 1 : 1 - Math.exp(-dt * 3));
+      const ce = Math.cos(el), side = .42; let x = tx + Math.sin(a) * D * ce + Math.cos(a) * side, z = tz + Math.cos(a) * D * ce - Math.sin(a) * side, y = ty + Math.sin(el) * D + .06; y += snoise(this.t * .8, 4) * .018 * buzz; y = Math.max(y, ground(x, z) + .35); cam.position.set(x, y, z); cam.up.set(0, 1, 0); cam.lookAt(tx + Math.cos(a) * side * .75, ty + .3, tz - Math.sin(a) * side * .75); if (!calm) cam.rotateZ(-r.lean * .12); cam.fov += (54 + (calm ? 0 : Math.min(r.v, 14) * 1.15) - cam.fov) * (snap ? 1 : 1 - Math.exp(-dt * 3));
     }
     cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
