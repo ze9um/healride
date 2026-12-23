@@ -2,6 +2,16 @@
 
 버전 규칙: 기능이나 코스가 늘면 가운데 숫자를(0.5 → 0.6), 고치거나 다듬기만 하면 끝 숫자를(0.5.0 → 0.5.1) 올립니다.
 
+## 0.5.2 (2026-12-23)
+
+- 휴대폰에서 성능 정보 창이 갈림길 안내를 가리지 않게 했습니다
+- 방송용 카메라 연출을 추가했습니다 (주소 뒤에 `?live=1`)
+
+English:
+
+- On phones, the performance panel no longer covers the fork notice
+- Added a broadcast camera that picks its own shots (`?live=1`)
+
 ## 0.5.1 (2026-12-23)
 
 - 휴대폰에서 그리는 양을 구간에 따라 약 20~30% 줄였습니다. 화면 모습은 그대로입니다
