@@ -60,7 +60,7 @@ async function boot() {
 
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches; let last = 0, hudT = 0, tilt = 0, ema = 16, slow = 0, fast = 0, started = false;
   const frameFn = (dt, sim = true) => {
-    const t0 = performance.now(); sectionWeights(ride.s, w); if (sim) ride.step(dt, inp); bike.update(sim ? dt : 0, { ...ride, v: ride.v }, rig.fp, rig.fp || rig.zoom < .8); ride.phase = bike.phase; rig.update(dt, ride, rig.snap); rig.snap = false; const cam = rig.cam; cam.getWorldDirection(look); const hl = Math.hypot(look.x, look.z) || 1;
+    const t0 = performance.now(); sectionWeights(ride.s, w); if (sim) ride.step(dt, inp); bike.fwd = rig.fwd; bike.update(sim ? dt : 0, { ...ride, v: ride.v }, rig.fp, rig.fp || rig.zoom < .8); ride.phase = bike.phase; rig.update(dt, ride, rig.snap); rig.snap = false; const cam = rig.cam; cam.getWorldDirection(look); const hl = Math.hypot(look.x, look.z) || 1;
     atm.update(dt, rig.fp ? cam.position : bike.root.position, look.x / hl, look.z / hl); terrain.update(cam.position.x, cam.position.z); props.cull(cam.position); farShade.update(bike.root.position, look.x / hl, look.z / hl); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); forest.update(cam, fr, U.uSunDir.value); grass.update(cam, fr);
     post.focus.copy(bike.root.position); weather.update(dt, cam, atm, w);
     // 숲에서는 눈이 어둠에 적응하듯 노출을 연다
