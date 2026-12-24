@@ -24,7 +24,7 @@ const at = (A, s) => { const f = wrapS(s) / STEP, i = Math.min(N - 1, Math.floor
 export const roadY = (s) => at(PY, s), grade = (s) => at(GRADE, s), curvature = (s) => at(CURV, s);
 export function frame(s, o = {}) { o.x = at(PX, s); o.z = at(PZ, s); o.y = at(PY, s); const tx = at(TX, s), tz = at(TZ, s), l = Math.hypot(tx, tz); o.tx = tx / l; o.tz = tz / l; o.rx = -o.tz; o.rz = o.tx; o.grade = at(GRADE, s); o.yaw = Math.atan2(-o.tx, -o.tz); return o; }
 export function point(s, lat, o = {}) { frame(s, o); o.x += o.rx * lat; o.z += o.rz * lat; return o; }
-const TOWN = [[880, 1320], [8900, 9200], [11900, 17700], [19300, 20400], [26900, 27800], [-400, 420]];
+const TOWN = [[878, 1318], [8720, 9020], [11716, 17342], [18942, 20040], [26422, 27800], [-400, 418]];
 /* 산비탈이 가까우면 숲, 물이 가까우면 강변, 집이 모인 곳은 마을의 소리와 공기를 쓴다 */
 export function sectionWeights(s, out = [0, 0, 0, 0]) { s = wrapS(s); let v = 0; for (const [a, b] of TOWN) v = Math.max(v, smooth(a, a + 120, s) * (1 - smooth(b - 120, b, s))); v *= .7; out[0] = .3 * (1 - v); out[1] = 0; out[2] = .7 * (1 - v); out[3] = v; return out; }
 export const sectionIndex = (s) => { const w = sectionWeights(s); return w.indexOf(Math.max(...w)); };
@@ -88,7 +88,7 @@ export function height(x, z) {
     const lim = y - .3 + e * (h > y ? cut * w1 + smooth(6, 30, e) * 1.6 : 0); if (h > y - .3) t = Math.min(h, lim + snoise(x * .11, z * .11) * Math.min(1.6, e * .18)); else t = Math.max(h, y - .3 - e * cut);
     { const k = b < a ? bc : br; if (k < 1) h = lerp(t, h, k); }
     if (m < 5.05) h = Math.min(h, r.y - .95); else if (m < 5.6) h = Math.min(h, r.y - .3); if (dc < 5.05) h = Math.min(h, c.y - .95); else if (dc < 5.6) h = Math.min(h, c.y - .3);
-    if (br > 0 && m < 9) h = Math.min(h, r.y - 1.6 * br); if (bc > 0 && dc < 9) h = Math.min(h, c.y - 1.6 * bc);
+    /* 데크 옆의 산비탈도 비스듬히 깎는다. 가장자리에서 바로 자르면 높은 벽이 선다 */ const cutAt = (y, d, b) => { const u = Math.max(0, d - 5.6); if (h > y - 1.6) h = lerp(h, Math.min(h, y - 1.6 + u * 1.15 + smooth(5, 26, u) * u * .9 + snoise(x * .13, z * .13) * Math.min(1.7, u * .35) + snoise(x * .31, z * .31) * Math.min(.6, u * .15)), b); }; if (br > 0 && m < 90) cutAt(r.y, m, br); if (bc > 0 && dc < 90) cutAt(c.y, dc, bc);
     d = Math.min(m, dc); if (d < 7) forest = 0; if (e < 2) gravel = Math.min(gravel, .2);
   } else d = bil(FD, FN, FC, x, z);
   mask.forest = clamp(forest); mask.paddy = 0; mask.gravel = clamp(gravel); mask.rock = 0; mask.road = d; mask.car = dc; mask.rail = 1e9; mask.river = sd; mask.lat = r ? r.lat : d; mask.s = r ? r.s : 0; mask.wy = z > DAM ? lakes.low : 0; return h;
@@ -98,17 +98,17 @@ const over = (L, s) => { for (const [a, b] of L) if (s > a - 4 && s < b + 4) ret
 export const bridgeAt = (s) => over(bridges, wrapS(s)), sideBridgeAt = (s) => over(sideB, wrapS(s));
 /* 길바닥과 난간은 라이딩 영상에서 구간마다 확인한 모습이다. 바닥: 3 회색 아스팔트, 4 붉은 포장, 5 가로 널판 */
 /* 8.2 km 뒤쪽은 라이딩 영상의 시각을 거리로 바꿔 잡은 것이라 몇십 m 다를 수 있다 */
-const within = (s, L) => L.some(([a, b]) => s > a && s < b), pick = (s, L) => { for (const [e, v] of L) if (s < e) return v; }, RED = [[1960, 2340], [5190, 5829]], PLANK = [[392, 508], [1236, 1294], [6180, 6330], [6560, 6720], [7448, 8222], [9186, 9908], [11365, 11625], [14990, 15056], [22515, 23596]];
+const within = (s, L) => L.some(([a, b]) => s > a && s < b), pick = (s, L) => { for (const [e, v] of L) if (s < e) return v; }, RED = [[1958, 2338], [5186, 5824]], PLANK = [[390, 506], [1234, 1292], [6172, 6322], [6552, 6712], [7268, 8042], [9006, 9726], [11182, 11442], [14784, 14850], [22062, 23142]];
 /* 길바닥: 1 차도 겸용 다리, 2.7 파란 선 없는 아스팔트, 3 아스팔트, 4 붉은 포장, 4.3 파란 선 없는 붉은 포장, 5 널판 */
-export const surfAt = (s) => (s > wideB[0] && s < wideB[1] ? 1 : within(s, PLANK) ? 5 : within(s, RED) ? 4 : s > 16681 && s < 17194 ? 4.3 : s > 8222 && s < 23596 ? 2.7 : 3);
-const RAILS = [[8300, 'dark'], [9180, null], [9915, 'dark'], [11360, null], [11630, 'dark'], [12150, 'brown'], [13128, null], [13280, 'white'], [14990, 'pole'], [15056, 'brown'], [16676, 'pole'], [17200, 'white'], [18300, 'pipe'], [20440, 'rope'], [21120, 'silver'], [21600, 'blue'], [21710, null], [22510, 'blue'], [23600, 'flat'], [1e9, 'blue']];
+export const surfAt = (s) => (s > wideB[0] && s < wideB[1] ? 1 : within(s, PLANK) ? 5 : within(s, RED) ? 4 : s > 16324 && s < 16836 ? 4.3 : s > 8042 && s < 23142 ? 2.7 : 3);
+const RAILS = [[8120, 'dark'], [9000, null], [9732, 'dark'], [11178, null], [11446, 'dark'], [11966, 'brown'], [12942, null], [13092, 'white'], [14784, 'pole'], [14850, 'brown'], [16318, 'pole'], [16842, 'white'], [17942, 'pipe'], [20080, 'rope'], [20730, 'silver'], [21148, 'blue'], [21258, null], [22058, 'blue'], [23146, 'flat'], [1e9, 'blue']];
 export const railAt = (s) => (s > wideB[0] - 3 && s < wideB[1] + 3 ? null : s > wideB[1] ? pick(s, RAILS) : within(s, PLANK) ? 'brown' : s > 4385 && s < 4514 ? 'blue3' : s > 4230 && s < 5190 ? 'black' : 'blue');
 /* 시내 호숫가에서는 물 쪽에 적갈색 보행로가 나란히 간다. 소양강 둑길은 양옆이 흰 경계석이다 */
-export const WALK = [[13290, 14984], [15062, 16290]], walkAt = (s) => within(s, WALK), CURB = [[17240, 20430]];
+export const WALK = [[13098, 14778], [14856, 15934]], walkAt = (s) => within(s, WALK), CURB = [[16882, 20070]];
 /* 줄지어 선 나무: [시작, 끝, 횡거리, 나무, 간격, 크기] */
-export const AVENUES = [[8900, 9170, 7.6, 'larch', 7, 1], [9950, 10350, 8, 'larch', 7, 1], [10620, 10900, -4.4, 'ginkgo', 8, .55], [12180, 13100, 5.2, 'zelkova', 11, 1], [12186, 13100, -5.6, 'oak', 12, .95], [13300, 14960, -6.6, 'maple', 10, 1], [13306, 14960, 5.4, 'zelkova', 9, .9], [15090, 16260, 7.2, 'maple', 9, .75], [18320, 20400, 4.9, 'maple', 9, 1.1], [18326, 20400, -5.4, 'maple', 10, 1.05], [21730, 22490, -6.2, 'zelkova', 10, .95], [23620, 26880, -6.4, 'maple', 11, 1.1], [26920, 27300, 6.6, 'larch', 6.5, 1]];
+export const AVENUES = [[8720, 8990, 7.6, 'larch', 7, 1], [9768, 10168, 8, 'larch', 7, 1], [10438, 10718, -4.4, 'ginkgo', 8, .55], [11996, 12916, 5.2, 'zelkova', 11, 1], [12002, 12916, -5.6, 'oak', 12, .95], [13102, 14754, -6.6, 'maple', 10, 1], [13104, 14754, 5.4, 'zelkova', 9, .9], [14884, 15954, 7.2, 'maple', 9, .75], [17962, 20040, 4.9, 'maple', 9, 1.1], [17968, 20040, -5.4, 'maple', 10, 1.05], [21278, 22038, -6.2, 'zelkova', 10, .95], [23166, 26402, -6.4, 'maple', 11, 1.1], [26442, 26818, 6.6, 'larch', 6.5, 1]];
 /* 옛경춘로 차도를 덮은 낙석 방지 터널 두 곳. 신연교에서 잰 시간으로 자리를 옮겼다 */
-export const GALLERY = [[6200, 6320, 'post'], [6584, 6692, 'arch']], inGallery = (s, m = 0) => GALLERY.some(([a, b]) => s > a - m && s < b + m);
+export const GALLERY = [[6192, 6312, 'post'], [6576, 6684, 'arch']], inGallery = (s, m = 0) => GALLERY.some(([a, b]) => s > a - m && s < b + m);
 export const onBridge = (s, m = 0) => (s = wrapS(s), bridges.some(([a, b]) => s > a - m && s < b + m));
 export const ditches = new Map(), DITCH = { a: 4.36, b: 4.98, wall: .1, deep: .42 }, ditchAt = () => 0, STOPS = [], stopAt = (u) => u * LENGTH;
 export function stripDrop(d) { return d < 3.62 ? -.018 * d : d < 4.3 ? lerp(-.065, -.12, (d - 3.62) / .68) : d < 5.6 ? lerp(-.12, -.29, (d - 4.3) / 1.3) : lerp(-.29, -1.1, (d - 5.6) / 1.6); }

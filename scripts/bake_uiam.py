@@ -49,10 +49,24 @@ loop = np.roll(np.array(json.load(open(ROOT + 'scripts/uiam_loop.json'))).T[:-1]
 def ring(P, ds, sig):  # 닫힌 길을 고르게 나누고 매끈하게 한다. 이음매가 남지 않게 앞뒤를 겹친 뒤 잘라 낸다
     Q = np.r_[P[-60:], P, P[:60]]; Q = blur(even(Q, ds), sig); 
     i0 = np.hypot(*(Q[:2000] - P[0]).T).argmin(); i1 = len(Q) - 2000 + np.hypot(*(Q[-2000:] - P[0]).T).argmin(); R = Q[i0:i1 + 1].copy(); g = R[-1] - R[0]; w = np.clip((np.arange(len(R)) - (len(R) - 40)) / 39, 0, 1); R -= g * w[:, None]; return R
-path = ring(loop, 2, 5); path = even(path, 2); path = path[:len(path) - (len(path) - 1) % 3]; path[-1] = path[0]
+def despur(P):  # 막다른 샛길로 들어갔다 되돌아 나온 곳을 잘라 낸다
+    P = even(P, 4); i = 0; out = []
+    while i < len(P):
+        out.append(P[i]); D = np.hypot(*(P[i + 5:i + 45] - P[i]).T); k = np.where(D < 7)[0]; i = i + 5 + int(k[-1]) if len(k) else i + 1
+    return np.array(out)
+def ease(P, R=14):  # 자전거로 돌 수 없게 꺾인 곳만 풀어 반지름 R m 이상으로 만든다. 나머지는 거의 그대로다
+    for _ in range(6000):
+        if _ % 25 == 0: P = even(np.r_[P, P[:1]], 2)[:-1]  # 점이 몰리면 덜 꺾인 것으로 잘못 잰다
+        t = np.roll(P, -3, 0) - P; u = P - np.roll(P, 3, 0); a = np.abs((np.arctan2(t[:, 1], t[:, 0]) - np.arctan2(u[:, 1], u[:, 0]) + np.pi) % (2 * np.pi) - np.pi); w = np.clip(a * R / 6 - 1, 0, 1)
+        if a.max() < 6.3 / R: break
+        w = np.maximum.reduce([np.roll(w, k) for k in range(-6, 7)]); P = P + w[:, None] * .5 * ((np.roll(P, -3, 0) + np.roll(P, 3, 0)) / 2 - P)
+    print('꺾임 풀기', _, '번, 가장 급한 반지름', round(6 / a.max(), 1)); return P
+path = ring(despur(loop), 2, 5); path = path[:-1]
+path = ease(path)
+path = np.r_[path, path[:1]]; path = even(path, 2); path = path[:len(path) - (len(path) - 1) % 3]; path[-1] = path[0]
 car = graph(lambda p: 0 if p['class'] in BAN | {'cycleway', 'footway'} else 1 if name(p) in ('박사로', 'Baksa-ro') or '403' in str(p['routes']) else 5)
 on_ = lambda s: tuple(path[int(s / 2) % (len(path) - 1)])
-road = route(car, [on_(20420), on_(21000), on_(21420), on_(27720), pt(127.6871, 37.8870), pt(127.6735, 37.8571), pt(127.6735, 37.8397), pt(127.6715, 37.8352)])
+road = route(car, [on_(20060), on_(20640), on_(20968), on_(294), pt(127.6871, 37.8870), pt(127.6735, 37.8571), pt(127.6735, 37.8397), pt(127.6715, 37.8352)])
 road = even(blur(even(road, 2), 4), 4)
 city = graph(lambda p: {'primary': 1, 'secondary': 1, 'tertiary': 1, 'residential': 1.6, 'unclassified': 1.6}.get(p['class'], 0))
 # ---------- 땅 ----------
@@ -86,7 +100,7 @@ near = [(p, geom(p)) for p in load('infra') if p['class'] == 'bridge' and p['geo
 def along(g): q = [line.project(Point(c)) for c in shapely.get_coordinates(g)]; return min(q), max(q)
 for p, g in near:
     a, b = along(g)
-    if g.distance(line) > 3 or g.length < 20 or b - a < g.length * .8 or b - a > g.length * 1.3 or '평화로' in name(p): continue
+    if g.distance(line) > (8 if g.length < 40 else 3) or g.length < 20 or b - a < g.length * .8 or b - a > g.length * 1.3 or '평화로' in name(p): continue
     par = [q for q, h in near if h is not g and h.length > 80 and 5 < shapely.distance(h, line.interpolate((a + b) / 2)) < 14]
     spans.append([round(a), round(b), 'side' if par else 'road' if not name(p) and g.length > 200 else 'deck' if g.length > 200 else 'bike'])
 br = []
@@ -107,8 +121,8 @@ def beside(road, wins, low=3.4):
     D, I = KT.query(road); hh = at(H, road[:, 0], road[:, 1], 16) - WL; f = np.clip((D - 40) / 120, 0, 1); ry = blur(np.clip(hh * (.42 * (1 - f) + f), low, 60), 20); k = np.clip((D - 11) / 40, 0, 1); return road, blur(y[I] * (1 - k) + ry * k, 6), D
 old = next(g for p, g in seg if name(p) == '옛경춘로' and g.distance(line) < 15 and g.length > 1000); old = np.array(old.coords); old = old if KT.query(old[0])[1] < KT.query(old[-1])[1] else old[::-1]
 sy = next(b for b in br if b[2] == 'road')  # 신연교
-END = line.length; side = {'박사로': beside(road, [(0, sy[0] - 10), (20450, 21480), (27500, END)]), '옛경춘로': beside(old, [(sy[1] + 25, 7360)])}
-for nm, ab, win in [('공지천교', (13060, 13620), (13100, 13600)), ('소양2교', (15560, 17640), (15600, 17600))]:
+END = line.length; side = {'박사로': beside(road, [(0, sy[0] - 10), (20090, 21028), (END - 478, END)]), '옛경춘로': beside(old, [(sy[1] + 25, 7180)])}
+for nm, ab, win in [('공지천교', (12876, 13414), (12916, 13394)), ('소양2교', (15354, 17282), (15394, 17242))]:
     c = path[ab[0] // 2] + right[ab[0] // 2] * 9, path[(ab[0] + ab[1]) // 4] + right[(ab[0] + ab[1]) // 4] * 9, path[ab[1] // 2] + right[ab[1] // 2] * 9; side[nm] = beside(blur(even(route(city, c), 2), 4), [win])
 road = side['박사로'][0]; D = np.concatenate([v[2] for v in side.values()])
 for k, v in side.items(): print(k, '길이', len(v[0]) * 4, '최소 간격', round(v[2].min(), 2), '가장 가까운 자리', int(KT.query(v[0])[1][v[2].argmin()] * 2), '7 m 안쪽 점', int((v[2] < 6.9).sum()), '높이', v[1].min().round(1), v[1].max().round(1))
