@@ -2,6 +2,14 @@
 
 버전 규칙: 기능이나 코스가 늘면 가운데 숫자를(0.5 → 0.6), 고치거나 다듬기만 하면 끝 숫자를(0.5.0 → 0.5.1) 올립니다.
 
+## 0.8.2 (공개 전)
+
+- 아이폰 홈 화면에서 열 때 아래에 빈 띠가 남고 위쪽 안내가 흐려지던 문제를 고쳤습니다
+
+English:
+
+- Fixed the empty strip at the bottom and the blurred notice at the top when opened from the iPhone home screen
+
 ## 0.8.1 (2026-12-25)
 
 - 아이폰에서 홈 화면에 추가하면 주소창 없이 꽉 찬 화면으로 열립니다
