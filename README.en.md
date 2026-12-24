@@ -72,7 +72,7 @@ The language button is at the top left of the start screen. You can also add `?l
 
 ## Stereo view for AR glasses
 
-You can ride in stereo 3D with glasses that take a side-by-side picture (3840×1080), such as XREAL. Computers only.
+You can ride in stereo 3D with glasses that take a side-by-side picture (3840×1080), such as XREAL.
 
 1. Connect the glasses and set the display to **extend**, not mirror. Move the browser window to the glasses.
 2. After you start, press `F` (full screen), then `V` (stereo view).
