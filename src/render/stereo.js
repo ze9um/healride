@@ -20,6 +20,6 @@ export class Stereo {
 /** 계기판과 안내를 두 눈 화면에 똑같이 복사한다. 원본은 숨긴다 */
 export class Panes {
   constructor(list) { this.src = list; this.box = null; }
-  set(on) { document.body.classList.toggle('sbs', on); if (!on) { this.box?.forEach((b) => b.remove()); this.box = null; return; } this.box = [0, 1].map((i) => { const b = document.createElement('div'); b.className = 'eye' + (i ? ' r' : ''); b.inert = true; b.setAttribute('aria-hidden', 'true'); return document.body.appendChild(b); }); this.cp = this.src.map((s) => this.box.map((b) => b.appendChild(s.cloneNode(true)))); this.was = []; }
+  set(on, half = false) { document.body.classList.toggle('sbs', on); document.body.classList.toggle('half', on && half); if (on && this.box) return; if (!on) { this.box?.forEach((b) => b.remove()); this.box = null; return; } this.box = [0, 1].map((i) => { const b = document.createElement('div'); b.className = 'eye' + (i ? ' r' : ''); b.inert = true; b.setAttribute('aria-hidden', 'true'); return document.body.appendChild(b); }); this.cp = this.src.map((s) => this.box.map((b) => b.appendChild(s.cloneNode(true)))); this.was = []; }
   sync() { if (!this.box) return; this.src.forEach((s, i) => { const h = s.innerHTML, k = s.className.baseVal ?? s.className, key = k + s.hidden + h; if (this.was[i] === key) return; this.was[i] = key; for (const c of this.cp[i]) { c.innerHTML = h; c.className = k; c.hidden = s.hidden; } }); }
 }
