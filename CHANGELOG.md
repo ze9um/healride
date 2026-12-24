@@ -2,6 +2,18 @@
 
 버전 규칙: 기능이나 코스가 늘면 가운데 숫자를(0.5 → 0.6), 고치거나 다듬기만 하면 끝 숫자를(0.5.0 → 0.5.1) 올립니다.
 
+## 0.8.3 (공개 전)
+
+- 아이폰 홈 화면에서 열면 시계 뒤부터 맨 아래까지 풍경이 가득 찹니다
+- 안드로이드에서 갈림길 안내와 전체 화면 버튼이 겹치던 문제를 고쳤습니다
+- 작은 폰과 카메라 구멍이 있는 폰의 가로 화면에서 버튼이 가려지지 않습니다
+
+English:
+
+- The scenery now fills the whole screen when opened from the iPhone home screen
+- The fork notice no longer overlaps the full screen button on Android
+- Buttons stay clear of the camera cutout in landscape and fit on small phones
+
 ## 0.8.2 (2026-12-25)
 
 - 아이폰 홈 화면에서 열 때 아래에 빈 띠가 남고 위쪽 안내가 흐려지던 문제를 고쳤습니다

@@ -20,7 +20,7 @@ const EN = {
   '입체 화면: AR 안경의 3D 모드용 (V)': 'Stereo view for AR glasses in 3D mode (V)', '입체 화면 · V 끄기 · [ ] 입체감 · X 좌우 바꾸기': 'Stereo · V off · [ ] depth · X swap eyes', 'AR 안경이 있다면 출발한 뒤': 'Have AR glasses? After you start, press', '이제 안경을 3D 모드로 바꾸세요 · V 끄기': 'Now switch your glasses to 3D mode · V off', '입체감': 'Depth', '좌우 바꿈': 'Eyes swapped',
   '일시정지': 'Paused', '가운데를 길게 누르면 다시 보여요': 'Hold the center to show it again', '가운데를 길게 클릭하면 다시 보여요': 'Click and hold the center to show it again',
   // 성능 정보
-  '프레임': 'Frames', '평균 / 최대': 'Avg / max', '화면': 'Screen', '내부': 'Internal', '단계': 'Level', '발열 절약 (30 fps)': 'Cooling (30 fps)', '그리기': 'Draw calls', '삼각형': 'Triangles', '버전': 'Version', '정밀 측정': 'Benchmark', '닫기': 'Close', '재는 중': 'Measuring', '기준': 'Baseline', '해상도': 'Resolution',
+  '프레임': 'Frames', '평균 / 최대': 'Avg / max', '화면': 'Screen', '내부': 'Internal', '단계': 'Level', '발열 절약 (30 fps)': 'Cooling (30 fps)', '그리기': 'Draw calls', '삼각형': 'Triangles', '화면 크기': 'Viewport', '버전': 'Version', '정밀 측정': 'Benchmark', '닫기': 'Close', '재는 중': 'Measuring', '기준': 'Baseline', '해상도': 'Resolution',
   '내부 해상도 절반': 'Half internal res', '화면 해상도 절반': 'Half screen res', '그림자 끔': 'No shadows', '풀 끔': 'No grass', '나무 끔': 'No trees', '땅 끔': 'No ground', '자전거 끔': 'No bike', '나머지 물체 끔': 'No other objects', '모든 물체 끔': 'No objects', '다중 샘플 켬': 'MSAA on', '다중 샘플 끔': 'MSAA off',
 };
 const root = document.documentElement, kept = [], ATTR = ['title', 'aria-label', 'alt'];
