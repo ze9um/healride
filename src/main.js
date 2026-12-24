@@ -11,7 +11,7 @@ import { Weather } from './render/weather.js';
 import { FarShade, BikeShade } from './render/shade.js';
 import { loadSimp } from './render/rig.js';
 import { Post } from './render/post.js'; import { Stereo, Panes } from './render/stereo.js';
-import { COURSE, LENGTH, N, SECTIONS, sectionWeights, sectionIndex, nearRiver, loadDem, ground, height, mask, grade } from './world/route.js';
+import { REAL, SOY, LENGTH, N, SECTIONS, sectionWeights, sectionIndex, nearRiver, loadDem, ground, height, mask, grade } from './world/route.js';
 import { Terrain } from './world/terrain.js';
 import { buildRoad, buildWater } from './world/road.js';
 import { Props } from './world/props.js';
@@ -35,8 +35,8 @@ async function boot() {
   const samples = q.has('aa') ? +q.get('aa') : matchMedia('(pointer:coarse)').matches ? 0 : 2, scene = new THREE.Scene(), post = new Post(renderer, samples, matchMedia('(pointer:coarse)').matches);
   await loadDem(import.meta.env.BASE_URL + 'tex/dem_gurye.png'); const slim = matchMedia('(pointer:coarse)').matches ? loadSimp() : null; await loadAssets(renderer, (k) => prog('아스팔트가 마르길 기다리는 중', k * .25)); await slim; await document.fonts.load('700 40px "Pretendard Variable"', '솔재들말물안리읍내고개마을느티나무골버스정류장시간표교내 0123456789:.kmSoljaeDuMrniEgw/h-').catch(() => {});
   const atm = new Atmosphere(scene, renderer); atm.setNoise(T.noise); atm.set(TIMES[q.get('time')] ? q.get('time') : 'day', true, WEATHER[q.get('weather')] ? q.get('weather') : 'clear'); const weather = new Weather(scene, post), sbs = new Stereo(renderer, post, weather, matchMedia('(pointer:coarse)').matches);
-  const terrain = new Terrain(); scene.add(terrain.group); await terrain.build(async (k) => { prog(COURSE === 'uiam' ? '춘천에서 호수를 담아 오는 중' : '구례에서 산을 빌려 오는 중', .25 + k * .4); await tick(); });
-  const uiam = COURSE === 'uiam' ? await import('./world/uiamscene.js') : null; if (uiam) uiam.ways(scene); else { buildRoad(scene); buildWater(scene); } prog('이장님께 인사드리는 중', .68); await tick();
+  const terrain = new Terrain(); scene.add(terrain.group); await terrain.build(async (k) => { prog(REAL ? (SOY ? '춘천에서 강을 담아 오는 중' : '춘천에서 호수를 담아 오는 중') : '구례에서 산을 빌려 오는 중', .25 + k * .4); await tick(); });
+  const uiam = REAL ? await import('./world/uiamscene.js') : null; if (uiam) uiam.ways(scene); else { buildRoad(scene); buildWater(scene); } prog('이장님께 인사드리는 중', .68); await tick();
   const props = uiam ? new uiam.UiamProps(scene, atm) : new Props(scene, atm); if (!uiam) buildRail(scene, terrain, props); prog('나무를 한 그루씩 심는 중, 허리가 조금 아픕니다', .76); await tick();
   const forest = new Forest(scene, renderer); props.clear.foot = (x, z, r) => { props.side = true; const v = props.clear(x, z, r); props.side = false; return v; }; forest.plantRoadside(props.clear); const grass = new Grass(scene, 1); if (matchMedia('(pointer:coarse)').matches) { grass.reach = .42; grass.tier.value = .35; } const ride = new Ride(+(q.get('s') || .012) * LENGTH); ride.phase = 0; prog('풀벌레에게 자리를 안내하는 중', .84); await tick();
   forest.hz = terrain.hz; if (matchMedia('(pointer:coarse)').matches) forest.leavesLast(); props.seal(); scene.traverse((o) => { if (!o.isMesh && !o.isGroup && !o.isLine) return; if (o.matrixAutoUpdate) o.updateMatrix(); o.matrixAutoUpdate = false; }); scene.updateMatrixWorld(true); scene.matrixAutoUpdate = false; /* 풍경은 움직이지 않으니 매 프레임 행렬을 다시 곱하지 않는다 */

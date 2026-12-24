@@ -4,7 +4,7 @@
 
 A browser game about riding a bicycle along Korean country roads. Nothing to install, no sign-up: [open the link](https://ze9um.github.io/healride/) and ride. The game speaks English and Korean.
 
-There are no scores and no rankings. You pass through a forest, climb a winding road, come out among the fields, then follow the river to a village. There are two courses: the country road, 10 km a lap and about 20 minutes on autopilot, and Uiam Lake in Chuncheon, 27 km a lap and about 55 minutes. Turn autopilot on if you only want the scenery, or pedal yourself if you feel like riding.
+There are no scores and no rankings. You pass through a forest, climb a winding road, come out among the fields, then follow the river to a village. There are three courses: the country road, 10 km a lap and about 20 minutes on autopilot, Uiam Lake in Chuncheon, 27 km and about 55 minutes, and the Soyang River, 18 km and about 36 minutes. Turn autopilot on if you only want the scenery, or pedal yourself if you feel like riding.
 
 It was made so that, on days when you can't get out on a bike, you can still feel a little of what riding through the countryside is like.
 
@@ -96,6 +96,10 @@ A 27 km course based on the real bike path around Uiam Lake. It starts in Hyeona
 
 Roads and buildings are placed from map data, and the road surface and railings follow riding videos. Walls, windows and individual trees differ from the real ones, and sharp corners are slightly eased. Please don't use it for navigation.
 
+### Soyang River, Chuncheon
+
+An 18 km loop, about 36 minutes on autopilot. It leaves the south end of Soyang 2 Bridge, follows the south levee upstream, crosses Witsaembat Bridge and comes back along the north levee, passing Soyang 1 and 3 Bridges, the pine grove, Sinbuk and the waterside decks below Udusan. The river is always on your left and there are no forks. Paving and railings follow ride videos section by section, but the points where they change may be tens of metres off.
+
 ## Visitor statistics
 
 The public game page counts visits and ride starts with [GoatCounter](https://www.goatcounter.com). No cookies are used. To opt out, open the address once with `#nocount` at the end.
@@ -127,7 +131,8 @@ Counted from the Claude Code session logs, subagents included (as of 2026-12-24)
 | 18 | v0.6.1  | 4 | 0.01M | 0.01M | 1.12M |
 | 19 | v0.7.0  | 269 | 0.37M | 3.20M | 82.85M |
 | 20 | v0.7.1  | 8 | 0.01M | 0.02M | 2.97M |
-|  | **Total** | **1,032** | **1.88M** | **10.92M** | **277.59M** |
+| 21 | Next version | 33 | 0.06M | 0.82M | 11.70M |
+|  | **Total** | **1,065** | **1.94M** | **11.74M** | **289.29M** |
 <!-- /tokens -->
 
 Cache reads count earlier conversation and code being read again. The same content is counted on every response, so this is not the amount of new work.

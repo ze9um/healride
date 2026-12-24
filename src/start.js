@@ -8,7 +8,7 @@ import { pick } from './core/pick.js';
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), load = $('load');
 const mem = { get(k) { try { return localStorage.getItem('r731.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('r731.' + k, v); } catch { /* 저장이 막힌 환경 */ } } };
 const courses = [...document.querySelectorAll('#course button')], langs = [...$('lang').children]; let gone = false;
-const choose = (c) => { pick.course = c; for (const e of courses) { const on = e.dataset.c === c; e.classList.toggle('on', on); e.setAttribute('aria-pressed', on); } $('credit').hidden = c !== 'uiam'; };
+const choose = (c) => { pick.course = c; for (const e of courses) { const on = e.dataset.c === c; e.classList.toggle('on', on); e.setAttribute('aria-pressed', on); } $('credit').hidden = c === 'country'; };
 const speak = () => { apply(); for (const e of langs) e.setAttribute('aria-pressed', e.lang === document.documentElement.lang); $('say').href = `https://github.com/ze9um/healride/issues/new?template=feedback-${document.documentElement.lang}.yml&version=${__VERSION__}`; };
 const common = () => { import('./core/assets.js').then((m) => m.preload()); import('./audio/bank.js').then((m) => m.begin()); };
 
@@ -20,7 +20,7 @@ async function go() {
   try { await import('./main.js'); } catch (e) { console.error(e); $('loadt').textContent = tr('불러오지 못했습니다. 새로고침해 주세요'); }
 }
 
-choose((q.get('course') || mem.get('course')) === 'uiam' ? 'uiam' : 'country'); speak(); visit();
+{ const c = q.get('course') || mem.get('course'); choose(courses.some((e) => e.dataset.c === c) ? c : 'country'); } speak(); visit();
 for (const e of courses) e.onclick = () => { choose(e.dataset.c); mem.set('course', e.dataset.c); };
 for (const e of langs) e.onclick = () => { document.documentElement.lang = e.lang; mem.set('lang2', e.lang); speak(); };
 $('go').onclick = go;

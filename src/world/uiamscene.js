@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { Props, Local, BOX, weathered, canvasTex, bikeSign, bikePlate, busSign, shelterBand, direction } from './props.js';
 import { roadMaterial } from './road.js';
 import { data as D, OX, OZ, sides, car, old, sideBridgeAt, KIND, halfAt, gapL, gapR, nearCar, DAM, HALF, surfAt, railAt, walkAt, CURB, GALLERY, inGallery } from './uiam.js';
-import { LENGTH, N, STEP, PX, PZ, PY, TX, TZ, GRADE, WORLD, curvature, frame, point, ground, height, mask, nearMain, bridgeAt, bridges, onBridge, stripDrop, lakes, dem } from './route.js';
+import { COURSE, SOY, LENGTH, N, STEP, PX, PZ, PY, TX, TZ, GRADE, WORLD, curvature, frame, point, ground, height, mask, nearMain, bridgeAt, bridges, onBridge, stripDrop, lakes, dem } from './route.js';
 import { shore } from './uiam.js';
 import { spots, HUE } from './uiamspots.js';
+import { spots as river, cross, SPAN } from './soyangspots.js';
 import { hook, U, SKY_GLSL } from '../render/atmosphere.js';
 import { useLods, addIndex } from '../render/lod.js';
 import { PHONE } from '../core/phone.js';
@@ -37,7 +38,7 @@ function lake(scene) {
   const pos = [], ix = [], quad = (x, z, s, y) => { const o = pos.length / 3; pos.push(x, y, z, x + s, y, z, x + s, y, z + s, x, y, z + s); ix.push(o, o + 3, o + 1, o + 1, o + 3, o + 2); }, S = 64, H = WORLD / 2;
   for (let z = -H; z < H; z += S) for (let x = -H; x < H; x += S) { let k = false; for (let a = 0; a <= 4 && !k; a++) for (let b = 0; b <= 4 && !k; b++) k = shore(x + a * 16, z + b * 16) < 4; if (!k) continue; if (z + S <= DAM || z >= DAM) quad(x, z, S, z >= DAM ? lakes.low : 0); else quad(x, z, S, 0); }
   for (let z = -9216; z < 9216; z += 512) for (let x = -9216; x < 9216; x += 512) { if (x >= -H && x + 512 <= H && z >= -H && z + 512 <= H) continue; let k = false; for (let a = 0; a <= 4 && !k; a++) for (let b = 0; b <= 4 && !k; b++) k = dem(x + a * 128, z + b * 128) < 2.5; if (k) quad(x, z, 512, z > DAM ? lakes.low : -.03); }
-  const im = new Image(); im.src = import.meta.env.BASE_URL + 'uiam/shore.png'; const tex = new THREE.Texture(im); tex.flipY = false; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; im.decode().then(() => { tex.needsUpdate = true; });
+  const im = new Image(); im.src = import.meta.env.BASE_URL + COURSE + '/shore.png'; const tex = new THREE.Texture(im); tex.flipY = false; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; im.decode().then(() => { tex.needsUpdate = true; });
   const u = { uSnow: U.uSnow, uRain: U.uRain, uWind: U.uWind, tS: { value: tex }, tW: { value: T.water_n }, tN: { value: T.noise }, uTime: U.uTime, uSunLight: U.uSunLight, uAmb: U.uAmb }; for (const k of ['uSunDir', 'uSunGlow', 'uHorizon', 'uZenith', 'uFog', 'uGlowAmt']) u[k] = U[k];
   const m = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false,
     vertexShader: 'varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.); }',
@@ -65,16 +66,17 @@ const poly = (e) => { const P = []; for (let i = 0; i < e.length; i += 2) P.push
 /* 난간 다섯 가지. bars: [높이, 두께, 반폭, 빛깔] */
 const BLU = [.07, .20, .40], BRN = [.115, .078, .058], DRK = [.072, .068, .064], BLK = [.035, .037, .04], GRY = [.42, .44, .44], YEL = [.62, .42, .05], SILV = [.47, .49, .49], pipes = (hs, t, c) => hs.map((h) => [h, t, t / 2, c]);
 const PANE = new THREE.PlaneGeometry(1, 1).rotateY(Math.PI), RGB2 = (c) => new THREE.Color(c).toArray(), RAIL = { blue: { bars: [[.34, .17, .035, BLU], [.66, .17, .035, BLU], [1.04, .08, .04, BRN]], post: GRY, w: .1, band: true }, blue3: { bars: [[.2, .15, .035, BLU], [.46, .15, .035, BLU], [.72, .15, .035, BLU], [1.04, .08, .04, BRN]], post: GRY, w: .1, band: true }, black: { bars: pipes([.3, .66, 1.04], .06, BLK), post: BLK, w: .065 }, brown: { bars: [.16, .44, .72, 1.0].map((h) => [h, .11, .025, BRN]), post: BRN, w: .11 }, dark: { bars: pipes([.16, .39, .62, .85, 1.06], .055, DRK), post: DRK, w: .075 }, pole: { bars: pipes([.36, .7, 1.06], .05, RGB2('#26221f')), post: RGB2('#26221f'), w: .1 }, pipe: { bars: pipes([.3, .55, .8, 1.05], .05, RGB2('#a9aeae')), post: BLK, w: .075 }, flat: { bars: [.2, .48, .76, 1.04].map((h) => [h, .12, .03, RGB2('#3a2c25')]), post: RGB2('#3a2c25'), w: .12 },
-  rope: { bars: pipes([.28, .52], .025, RGB2('#b9b09a')), post: RGB2('#6b5644'), w: .1, low: .52 }, white: { bars: pipes([.14, 1.06], .06, RGB2('#dfe1dd')), post: RGB2('#dfe1dd'), w: .1, pick: RGB2('#d5d8d4') }, silver: { bars: pipes([.14, 1.06], .06, RGB2('#a4aaab')), post: RGB2('#a4aaab'), w: .09, pick: RGB2('#9ba2a3') }, guard: { bars: pipes([.42, .74, 1.04], .08, RGB2('#b4b9b9')), post: RGB2('#a4aaab'), w: .1 } };
+  rope: { bars: pipes([.28, .52], .025, RGB2('#b9b09a')), post: RGB2('#6b5644'), w: .1, low: .52 }, white: { bars: pipes([.14, 1.06], .06, RGB2('#dfe1dd')), post: RGB2('#dfe1dd'), w: .1, pick: RGB2('#d5d8d4') }, silver: { bars: pipes([.14, 1.06], .06, RGB2('#a4aaab')), post: RGB2('#a4aaab'), w: .09, pick: RGB2('#9ba2a3') },
+  slate: { bars: pipes([.2, .48, .76, 1.05], .055, RGB2('#4a4e50')), post: RGB2('#4a4e50'), w: .08 }, silver4: { bars: pipes([.16, .39, .62, .85, 1.06], .05, RGB2('#8f9697')), post: RGB2('#8f9697'), w: .075 }, wave: { bars: pipes([.3, .62, .98], .055, RGB2('#a9aeae')), post: RGB2('#6e3f33'), w: .12 }, orange: { bars: [...pipes([.25, .5, .75], .05, RGB2('#a9aeae')), [1.05, .075, .04, RGB2('#b8703a')]], post: RGB2('#7d8486'), w: .08 }, guard: { bars: pipes([.42, .74, 1.04], .08, RGB2('#b4b9b9')), post: RGB2('#a4aaab'), w: .1 } };
 export class UiamProps extends Props {
   constructor(scene, atm) {
     super(scene, atm, true); this.steel = this.metal; this.wires = []; 
-    this.railing(); this.kerb(); this.decks(); this.buildings(); this.solar(); this.ropeway(); this.dam(); this.stopsUp(); this.docks(); this.skywalk(); this.arcade(); spots(this); this.boards(); this.lines();
+    if (SOY) cross(this); this.railing(); this.kerb(); this.decks(); this.buildings(); this.stopsUp(); if (SOY) river(this); else { this.solar(); this.ropeway(); this.dam(); this.docks(); this.skywalk(); this.arcade(); spots(this); } this.boards(); this.lines();
     this.bag.build(scene, this.mat); this.gbag.build(scene, this.glass);
-    this.traffic = { run: 0, dist: 1e9, horn: false, update: (dt) => this.cabins(dt) }; // 철길 대신 케이블카가 움직인다
+    this.traffic = { run: 0, dist: 1e9, horn: false, update: (dt) => { if (this.cars) this.cabins(dt); } }; // 철길 대신 케이블카가 움직인다
   }
   /* 나무와 풀이 비켜 갈 자리: 차도, 물, 시설물 */
-  clear = (x, z, r) => { if (shore(x, z) < 1.6 + r * .3 || this.onIsle(x, z)) return true; const c = nearCar(x, z, q1); if (c && Math.abs(c.lat) < 4.6 + r) return true; const m = nearMain(x, z, q2); if (m && Math.abs(m.lat) < 2.4 + r) return true; for (const f of this.feet(x, z)) { const a = f[0] - x, b = f[1] - z, q = f[2] + r; if (a * a + b * b < q * q) return true; } return false; };
+  clear = (x, z, r) => { if (shore(x, z) < 1.6 + r * .3 || this.onIsle?.(x, z)) return true; const c = nearCar(x, z, q1); if (c && Math.abs(c.lat) < 4.6 + r) return true; const m = nearMain(x, z, q2); if (m && Math.abs(m.lat) < 2.4 + r) return true; for (const f of this.feet(x, z)) { const a = f[0] - x, b = f[1] - z, q = f[2] + r; if (a * a + b * b < q * q) return true; } return false; };
   /* 시설물 자리는 64 m 칸으로 나눠 찾는다 */
   feet(x, z) { const g = this.fg ||= { n: 0, m: new Map() }; for (; g.n < this.foot.length; g.n++) { const f = this.foot[g.n], q = f[2] + 6; for (let a = Math.floor((f[0] - q) / 64); a <= Math.floor((f[0] + q) / 64); a++) for (let b = Math.floor((f[1] - q) / 64); b <= Math.floor((f[1] + q) / 64); b++) { const k = a * 4096 + b; (g.m.get(k) || g.m.set(k, []).get(k)).push(f); } } return g.m.get(Math.floor(x / 64) * 4096 + Math.floor(z / 64)) || []; }
   /** 길을 따라 뽑아낸 띠. bars: [[횡거리, 높이] 목록, 빛깔]의 목록, on(s): 놓을지. 가로대 여러 줄을 한 덩어리로 묶는다 */
@@ -84,8 +86,8 @@ export class UiamProps extends Props {
   }
   /* 물가 난간: 물이 가깝거나 길 아래가 꺼진 곳 */
   railing() {
-    const need = []; for (let i = 0; i <= LENGTH / 2; i++) { const p = point(i * 2, -7, {}), sd = shore(p.x, p.z), drop = PY[Math.min(N, Math.round(i * 2 / STEP))] - height(p.x, p.z); need.push(sd < 13 || drop > 1.5 || onBridge(i * 2, 3) ? 1 : 0); }
-    const n = need.map((_, i) => need.slice(Math.max(0, i - 9), i + 10).some(Boolean)), L = -(HALF + .34), on = (s) => (n[Math.min(n.length - 1, Math.round(s / 2))] ? HALF - halfAt(s) - (walkAt(s) ? 2.62 : 0) : false), tube = (h, w, t) => [[L - w, h], [L - w, h + t], [L + w, h + t], [L + w, h], [L - w, h]];
+    const need = []; for (let i = 0; i <= LENGTH / 2; i++) { const p = point(i * 2, -7, {}), sd = shore(p.x, p.z), drop = PY[Math.min(N, Math.round(i * 2 / STEP))] - height(p.x, p.z); need.push(SOY && railAt(i * 2) || sd < 13 || drop > 1.5 || onBridge(i * 2, 3) ? 1 : 0); }
+    const n = need.map((_, i) => need.slice(Math.max(0, i - 9), i + 10).some(Boolean)), L = -(HALF + .34), open = this.open = (s) => (this.junc || []).some(([j, w]) => Math.abs(s - j) < w), on = (s) => (n[Math.min(n.length - 1, Math.round(s / 2))] && !open(s) ? HALF - halfAt(s) - (walkAt(s) ? 2.62 : 0) : false), tube = (h, w, t) => [[L - w, h], [L - w, h + t], [L + w, h + t], [L + w, h], [L - w, h]];
     this.lakeRail = on; const mat = this.railMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); hook(mat, null, 'uirail');
     for (const k in RAIL) { const { bars, post, w, band, low, pick } = RAIL[k], tall = low ? low + .5 : 1.24, own = (s) => (railAt(s) === k ? on(s) : false); this.sweep(bars.map(([h, t, d, c]) => [tube(h, d, t), c]), own, mat);
       const P = [], q = new THREE.Quaternion(), f = this.f; for (let s = 1; s < LENGTH; s += 2) if (own(s) !== false) { point(s, L + own(s), f); q.setFromAxisAngle(UP, f.yaw); P.push(new THREE.Matrix4().compose(V(f.x, f.y + tall / 2 - .14, f.z), q, V(1, 1, 1))); }
@@ -97,7 +99,7 @@ export class UiamProps extends Props {
   }
   /* 차도와 자전거길 사이의 가드레일 */
   kerb() {
-    const gap = (s) => { const g = gapR(s); return g < 4.2 && !onBridge(s, 5) && !inGallery(s) ? g - HALF : false; }, on = (s) => { const g = gap(s); return g === false ? false : HALF + Math.min(g, .55); };
+    const gap = (s) => { const g = gapR(s); return g < 4.2 && !onBridge(s, 5) && !inGallery(s) && !this.open(s) ? g - HALF : false; }, on = (s) => { const g = gap(s); return g === false ? false : HALF + Math.min(g, .55); };
     this.sweep([[[[0, .40], [.07, .46], [.07, .52], [.01, .58], [.07, .64], [.07, .70], [0, .76]], SILV]], on, this.railMat, .04); const P = [], R = [], f = this.f; for (let s = 6; s < LENGTH; s += 4) { const o = on(s); if (o === false) continue; point(s, o, f); P.push(new THREE.Matrix4().makeTranslation(f.x, f.y + .36, f.z)); if (s % 12 === 6) R.push(new THREE.Matrix4().makeTranslation(f.x, f.y + .86, f.z)); }
     this.inst(new THREE.CylinderGeometry(.055, .055, .86, 8), this.lamp('#a7acac'), P, 60, 260); this.inst(new THREE.BoxGeometry(.09, .1, .09), this.lamp('#d9a21c'), R, 60, 160);
   }
@@ -180,10 +182,10 @@ export class UiamProps extends Props {
   xz(s, lat) { const p = point(s, lat, {}); return [p.x, p.z]; }
   /* 표지판: 장소 이름은 실제, 거리는 코스에서 잰 값 */
   boards() {
-    const one = (s, lat, tex, w, h, y, face = 1) => { const L = this.at(s, lat, face); if (L.y > PY[Math.min(N, Math.round(s / STEP))] + 1.5) return; this.foot.push([L.x, L.z, .8]); L.cyl('#8f9597', 0, (y + h / 2) / 2, 0, .035, y + h / 2 + .3); this.hang(L, this.signMesh(tex, w, h, w === h ? .5 : 0), 0, y, .05); }, sg = bikeSign(), pl = bikePlate(), WAY = (s) => (s > 8050 && s < 20748 ? 3.1 : -2.95), KM = (v) => (v / 1000).toFixed(1) + ' km', damS = bridges[KIND.indexOf('road')][0], plate = (rows) => canvasTex(512, 96 * rows.length + 28, (g, w, h) => { g.fillStyle = '#f2f3ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#1f5c3f'; g.fillRect(8, 8, w - 16, h - 16); g.fillStyle = '#f2f3ee'; rows.forEach(([t, k], i) => { g.textAlign = 'left'; g.font = '600 50px "Pretendard Variable", sans-serif'; g.fillText(t, 34, 64 + i * 96); g.textAlign = 'right'; g.fillText(k, w - 34, 64 + i * 96); }); });
-    for (const s of [118, 1498, 2998, 4696, 8520, 10318, 13794, 17242, 19142, 21548, 24044, 26022]) one(s, WAY(s), sg, .6, .6, 2.3);
-    const GOAL = [['붕어섬', 2898], ['덕두원', 4298], ['의암댐', damS], ['스카이워크', this.sky], ['송암동', 8720], ['공지천', 12944], ['춘천대교', 14818], ['소양강 처녀상', 16178], ['소양2교', 16332], ['우두동', 18342], ['신매대교', 20088], ['서면 물길', 22068], ['애니메이션박물관', 25634], ['현암리', LENGTH]]; // 표지는 다음 두 곳을 알린다
-    for (const s of [328, 2048, 4616, 6142, 8170, 11516, 13214, 17062, 20848, 23246, 25822]) { const g = GOAL.filter(([, v]) => v > s + 250).slice(0, 2); one(s, WAY(s), plate(g.map(([t, v]) => [t, KM(v - s)])), 1.6, .3 + .3 * g.length, 2.2); }
+    const one = (s, lat, tex, w, h, y, face = 1) => { const L = this.at(s, lat, face); if (L.y > PY[Math.min(N, Math.round(s / STEP))] + 1.5) return; this.foot.push([L.x, L.z, .8]); L.cyl('#8f9597', 0, (y + h / 2) / 2, 0, .035, y + h / 2 + .3); this.hang(L, this.signMesh(tex, w, h, w === h ? .5 : 0), 0, y, .05); }, sg = bikeSign(), pl = bikePlate(), WAY = (s) => (SOY ? -2.95 : s > 8050 && s < 20748 ? 3.1 : -2.95), KM = (v) => (v / 1000).toFixed(1) + ' km', damS = SOY ? 0 : bridges[KIND.indexOf('road')][0], plate = (rows) => canvasTex(512, 96 * rows.length + 28, (g, w, h) => { g.fillStyle = '#f2f3ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#1f5c3f'; g.fillRect(8, 8, w - 16, h - 16); g.fillStyle = '#f2f3ee'; rows.forEach(([t, k], i) => { g.textAlign = 'left'; g.font = '600 50px "Pretendard Variable", sans-serif'; g.fillText(t, 34, 64 + i * 96); g.textAlign = 'right'; g.fillText(k, w - 34, 64 + i * 96); }); });
+    for (const s of SOY ? [120, 1500, 2900, 4300, 5900, 7100, 8400, 9900, 11300, 12600, 14400, 16300, 17200] : [118, 1498, 2998, 4696, 8520, 10318, 13794, 17242, 19142, 21548, 24044, 26022]) one(s, WAY(s), sg, .6, .6, 2.3);
+    const GOAL = SOY ? SPAN.goal : [['붕어섬', 2898], ['덕두원', 4298], ['의암댐', damS], ['스카이워크', this.sky], ['송암동', 8720], ['공지천', 12944], ['춘천대교', 14818], ['소양강 처녀상', 16178], ['소양2교', 16332], ['우두동', 18342], ['신매대교', 20088], ['서면 물길', 22068], ['애니메이션박물관', 25634], ['현암리', LENGTH]]; // 표지는 다음 두 곳을 알린다
+    for (const s of SOY ? SPAN.signs : [328, 2048, 4616, 6142, 8170, 11516, 13214, 17062, 20848, 23246, 25822]) { const g = GOAL.filter(([, v]) => v > s + 250).slice(0, 2); one(s, WAY(s), plate(g.map(([t, v]) => [t, KM(v - s)])), 1.6, .3 + .3 * g.length, 2.2); }
   }
   /* 차도 산 쪽의 전봇대 */
   lines() { const w = this.wires, on2 = (x, z) => { const m = nearMain(x, z, q3); return m && Math.abs(m.lat) < 30 && sideBridgeAt(m.s) > 0; }; for (const car of sides) { let prev = null; for (let i = 10; i < car.n - 6; i += 11) { const rx = -car.TZ[i], rz = car.TX[i], p = { x: car.X[i] + rx * 5.4, z: car.Z[i] + rz * 5.4, yaw: Math.atan2(-car.TX[i], -car.TZ[i]) }; if (Math.max(Math.abs(p.x), Math.abs(p.z)) > WORLD / 2 - 90 || on2(p.x, p.z) || this.clear(p.x, p.z, .15) && this.feet(p.x, p.z).some((f) => Math.hypot(f[0] - p.x, f[1] - p.z) < f[2] + .5) || shore(p.x, p.z) < 2) { prev = null; continue; } prev = this.pole(p, w, prev); } } this.wire(w); }

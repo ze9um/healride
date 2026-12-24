@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import { Local } from './props.js';
 import { nearCar, HALF, nearMain } from './uiam.js';
-import { frame, height, ground, bridges, point } from './route.js';
+import { SOY, frame, height, ground, bridges, point } from './route.js';
 import { clamp, lerp, smooth } from '../core/noise.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), WHT = '#e3e5e2', STL = '#c6cbca';
 /** 두 점을 잇는 막대 */
-const bar = (L, c, a, b, w, bag) => { const d = V(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())); L.box(c, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, w, l, w, e.x, e.y, e.z, bag); };
+export const bar = (L, c, a, b, w, bag) => { const d = V(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())); L.box(c, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, w, l, w, e.x, e.y, e.z, bag); };
 /** 지붕과 벽 빛깔을 아는 건물 */
-export const HUE = (x, z) => { const q = Math.hypot(x + 683, z + 1484); return q < 42 ? new THREE.Color('#9cc4bf').toArray() : null; }; // 애니메이션박물관
+export const HUE = (x, z) => { if (SOY) return null; const q = Math.hypot(x + 683, z + 1484); return q < 42 ? new THREE.Color('#9cc4bf').toArray() : null; }; // 애니메이션박물관
 
 /* 춘천대교: 가운데 흰 고리 주탑에서 줄이 부챗살로 내려와 상판을 잡는다 */
 function ringBridge(P) {
@@ -21,14 +21,14 @@ function ringBridge(P) {
     for (let k = 0; k < 11; k++) for (const d of [-1, 1]) for (const e of [-1, 1]) { const t = 16 + k * 9.5, a = .22 + k * .085; bar(L, STL, [e * Math.sin(a) * r * .74, cy + Math.cos(a) * r, 0], [e * 9.9, top(l / 2 + d * t) + .4, -d * t], .13); } }
 }
 /* 소양2교: 찻길 위를 덮는 흰 강철 아치. 자전거길은 아치 바깥을 지난다 */
-function arch(P) {
-  const [a, b] = bridges.find(([q]) => q > 16142 && q < 16542), mid = (a + b) / 2, half = 78, n = 26, f = {}, pt = []; for (let i = 0; i <= n; i++) { const s = mid + (i / n * 2 - 1) * half; frame(s, f); const c = nearCar(f.x + f.rx * 9, f.z + f.rz * 9, {}), x = 9 - (c ? c.lat : 0), h = 21 * (1 - (i / n * 2 - 1) ** 2); pt.push([-1, 1].map((d) => { const o = x + d * 5.55; return [f.x + f.rx * o, f.y + .3 + h, f.z + f.rz * o, f.y]; })); }
+export function arch(P, near = 16342) {
+  const [a, b] = bridges.find(([q]) => Math.abs(q - near) < 200), mid = (a + b) / 2, half = 78, n = 26, f = {}, pt = []; for (let i = 0; i <= n; i++) { const s = mid + (i / n * 2 - 1) * half; frame(s, f); const c = nearCar(f.x + f.rx * 9, f.z + f.rz * 9, {}), x = 9 - (c ? c.lat : 0), h = 21 * (1 - (i / n * 2 - 1) ** 2); pt.push([-1, 1].map((d) => { const o = x + d * 5.55; return [f.x + f.rx * o, f.y + .3 + h, f.z + f.rz * o, f.y]; })); }
   const L = new Local(P.bag, 0, 0, 0, 0), BL = '#7f9cc4', o = pt[n >> 1][0]; L.base.makeTranslation(o[0], 0, o[2]); const q = (p, y = p[1]) => [p[0] - o[0], y, p[2] - o[2]];
   for (let i = 0; i <= n; i++) for (const d of [0, 1]) { const p = pt[i][d], w = pt[i + 1]?.[d]; if (w) { bar(L, BL, q(p), q(w), .85); bar(L, WHT, q(p, p[1] + 2.1), q(w, w[1] + 2.1), .6); bar(L, WHT, i % 2 ? q(p, p[1] + 2.1) : q(p), i % 2 ? q(w) : q(w, w[1] + 2.1), .28); } if (i % 2 === 0 && p[1] > p[3] + 3) bar(L, STL, q(p), q(p, p[3]), .16); if (d && p[1] > p[3] + 7 && i % 2 === 0) { bar(L, WHT, q(pt[i][0], p[1] + 2.1), q(p, p[1] + 2.1), .4); if (pt[i + 2]) bar(L, WHT, q(pt[i][0], p[1] + 2.1), q(pt[i + 2][1], pt[i + 2][1][1] + 2.1), .22); } }
 }
 /* 소양강 처녀상: 물 위 팔각 단에 선 청동상. 치마저고리가 바람에 날린다 */
-function maiden(P) {
-  const x = 2259, z = -1574, m = nearMain(x, z, {}), f = frame(m.s, {}), yaw = Math.atan2(f.x - x, f.z - z), L = new Local(P.bag, x, 0, z, yaw), B = '#5d5e52', D = '#4a4b41', y = 3.2, oct = new THREE.CylinderGeometry(1, 1, 1, 8); P.foot.push([x, z, 13]);
+export function maiden(P, x = 2259, z = -1574, F) {
+  const m = nearMain(x, z, {}), f = F || frame(m.s, {}), yaw = Math.atan2(f.x - x, f.z - z), L = new Local(P.bag, x, 0, z, yaw), B = '#5d5e52', D = '#4a4b41', y = 3.2, oct = new THREE.CylinderGeometry(1, 1, 1, 8); P.foot.push([x, z, 13]);
   L.put(oct, '#b9b8b0', 0, y - .5, 0, 0, .39, 0, 12, 1, 12); L.put(oct, '#d6d6cf', 0, y + .02, 0, 0, .39, 0, 11.4, .1, 11.4); for (let k = 0; k < 8; k++) { const t = k * Math.PI / 4 + Math.PI / 8; L.cyl('#8f8c82', Math.sin(t) * 9, y - 3.5, Math.cos(t) * 9, .5, 6); for (let q = 0; q < 6; q++) { const u = t + (q + .5) / 6 * Math.PI / 4, r = 11.6 * Math.cos(Math.PI / 8) / Math.cos((q + .5) / 6 * Math.PI / 4 - Math.PI / 8); if (Math.cos(u) > .975) continue; L.box(WHT, Math.sin(u) * r, y + .55, Math.cos(u) * r, .07, 1.1, .07); L.box(WHT, Math.sin(u) * r, y + 1.08, Math.cos(u) * r, 1.5, .08, .08, 0, u, 0); } }
   const gap = Math.hypot(f.x - x, f.z - z) - 11.4; for (let t = 0; t < gap - 4; t += 2) { const h = lerp(y, f.y - .2, t / (gap - 4)); L.box('#8a5c4c', 0, h - .1, 11 + t + 1, 3, .2, 2.1); for (const d of [-1.5, 1.5]) { L.box(WHT, d, h + .5, 11 + t + 1, .06, 1.1, .06); L.box(WHT, d, h + 1.02, 11 + t + 1, .07, .07, 2.1); L.box(WHT, d, h + .55, 11 + t + 1, .05, .05, 2.1); } }
   const rock = new THREE.IcosahedronGeometry(1, 1); L.put(rock, '#8d8a80', 0, y + .9, 0, .3, .2, 0, 3, 2.1, 2.6); L.put(rock, '#7f7c73', .9, y + 1.9, -.2, .1, .8, .2, 1.9, 1.5, 1.8);
@@ -39,8 +39,8 @@ function maiden(P) {
   for (let k = 0; k < 5; k++) bar(L, '#5c5f45', [-.95 + k * .02, g + 3.2, .35], [-1.25 + k * .16, g + 4.3 + (k % 2) * .3, .5], .05); // 손에 든 갈대
 }
 /* 소양강스카이워크: 물 위로 뻗은 흰 다리와 유리 바닥, 끝의 둥근 마당, 줄을 잡은 기둥 */
-function soyang(P) {
-  const A = [2087, -1506], B = [2104, -1650], l = Math.hypot(B[0] - A[0], B[1] - A[1]), yaw = Math.atan2(-(B[0] - A[0]), -(B[1] - A[1])), L = new Local(P.bag, A[0], 0, A[1], yaw), y = 5.2, GL = [.30, .42, .45]; for (let t = 0; t <= l; t += 12) P.foot.push([lerp(A[0], B[0], t / l), lerp(A[1], B[1], t / l), 7]);
+export function soyang(P, A = [2087, -1506], B = [2104, -1650]) {
+  const l = Math.hypot(B[0] - A[0], B[1] - A[1]), yaw = Math.atan2(-(B[0] - A[0]), -(B[1] - A[1])), L = new Local(P.bag, A[0], 0, A[1], yaw), y = 5.2, GL = [.30, .42, .45]; for (let t = 0; t <= l; t += 12) P.foot.push([lerp(A[0], B[0], t / l), lerp(A[1], B[1], t / l), 7]);
   for (let t = 1; t < l - 8; t += 2) { L.box(t < 24 ? '#7d5a4b' : GL, 0, y, -t, 3.2, .1, 2, 0, 0, 0, t < 24 ? P.bag : P.gbag); for (const d of [-1, 1]) { L.box(WHT, d * 1.85, y - .18, -t, .4, .5, 2.02); L.box(WHT, d * 1.8, y + .6, -t, .06, 1.15, .06); L.box(WHT, d * 1.8, y + 1.16, -t, .08, .08, 2.02); L.box(GL, d * 1.8, y + .6, -t, .03, .8, 1.9, 0, 0, 0, P.gbag); } if (t % 20 === 1 && t > 10) for (const d of [-1.3, 1.3]) L.cyl('#c9ccc9', d, y / 2 - 2.6, -t, .3, y + 5); }
   const E = -l; L.put(new THREE.CylinderGeometry(1, 1, 1, 28), '#6f4c3f', 0, y - .1, E, 0, 0, 0, 9, .3, 9); L.put(new THREE.TorusGeometry(9, .3, 6, 36), WHT, 0, y - .1, E, Math.PI / 2, 0, 0); L.put(new THREE.CylinderGeometry(1, 1, 1, 20), GL, 0, y + .08, E, 0, 0, 0, 4.4, .06, 4.4, P.gbag);
   for (let k = 0; k < 28; k++) { const t = k / 28 * Math.PI * 2; if (Math.cos(t) > .95) continue; L.box(WHT, Math.sin(t) * 8.9, y + .6, E + Math.cos(t) * 8.9, .07, 1.2, .07); L.box(WHT, Math.sin(t) * 8.9, y + 1.17, E + Math.cos(t) * 8.9, 2.05, .08, .08, 0, t, 0); } for (const t of [.8, 2.4, 3.9, 5.5]) L.cyl('#c9ccc9', Math.sin(t) * 6.6, y / 2 - 2.6, E + Math.cos(t) * 6.6, .42, y + 5);

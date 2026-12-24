@@ -1,4 +1,4 @@
-# 의암호 코스의 원자료 받기: python3 scripts/fetch_uiam.py <자료 폴더>  (pyarrow, rasterio 필요)
+# 춘천 코스의 원자료 받기: python3 scripts/fetch_uiam.py <자료 폴더> [uiam|soyang]  (pyarrow, rasterio 필요)
 # Overture Maps는 달마다 새로 나오고 오래된 것은 지워지므로, 받을 수 없으면 REL을 새 날짜로 바꾼다
 import os, sys, rasterio, pyarrow as pa, pyarrow.fs as fs, pyarrow.parquet as pq, pyarrow.compute as pc
 from concurrent.futures import ThreadPoolExecutor
@@ -6,7 +6,7 @@ from rasterio.warp import transform
 from rasterio.windows import from_bounds
 OUT = os.path.abspath(sys.argv[1]) + '/'; os.makedirs(OUT, exist_ok=True); REL = 'overturemaps-us-west-2/release/2026-12-16.0/'
 CA = os.environ.get('SSL_CERT_FILE'); s3 = fs.S3FileSystem(anonymous=True, region='us-west-2', proxy_options=os.environ.get('HTTPS_PROXY'), **({'tls_ca_file_path': CA} if CA else {}))
-SMALL, WIDE = (127.625, 37.82, 127.775, 37.94), (127.60, 37.80, 127.84, 37.98)
+SMALL, WIDE = ((127.705, 37.875, 127.82, 37.955), (127.68, 37.855, 127.845, 37.975)) if sys.argv[2:] == ['soyang'] else ((127.625, 37.82, 127.775, 37.94), (127.60, 37.80, 127.84, 37.98))
 SETS = {'cc': ('transportation/type=segment', WIDE), 'water': ('base/type=water', WIDE), 'bld': ('buildings/type=building', SMALL), 'infra': ('base/type=infrastructure', SMALL), 'land': ('base/type=land', SMALL), 'lcov': ('base/type=land_cover', SMALL), 'plc': ('places/type=place', SMALL)}
 KEEP = ['geometry', 'bbox', 'subtype', 'class', 'names', 'routes', 'height', 'num_floors', 'categories', 'confidence']
 def scan(path, box):
@@ -23,5 +23,5 @@ for name, (kind, box) in SETS.items():
     T = pa.concat_tables(R); pq.write_table(T, OUT + name + '.parquet'); print(name, T.num_rows)
 os.environ['GDAL_DISABLE_READDIR_ON_OPEN'] = 'EMPTY_DIR'
 with rasterio.open('/vsicurl/https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/S/CG/2026/5/S2B_52SCG_20260531_0_L2A/TCI.tif') as d:
-    x, y = transform('EPSG:4326', d.crs, [127.628, 127.772], [37.823, 37.937]); w = from_bounds(x[0], y[0], x[1], y[1], d.transform); a = d.read(window=w); p = d.profile; p.update(driver='GTiff', height=a.shape[1], width=a.shape[2], transform=d.window_transform(w)); p.pop('blockxsize', 0); p.pop('blockysize', 0)
+    x, y = transform('EPSG:4326', d.crs, [SMALL[0] + .003, SMALL[2] - .003], [SMALL[1] + .003, SMALL[3] - .003]); w = from_bounds(x[0], y[0], x[1], y[1], d.transform); a = d.read(window=w); p = d.profile; p.update(driver='GTiff', height=a.shape[1], width=a.shape[2], transform=d.window_transform(w)); p.pop('blockxsize', 0); p.pop('blockysize', 0)
     with rasterio.open(OUT + 'sat.tif', 'w', **p) as o: o.write(a)

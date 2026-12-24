@@ -2,6 +2,14 @@
 
 버전 규칙: 기능이나 코스가 늘면 가운데 숫자를(0.5 → 0.6), 고치거나 다듬기만 하면 끝 숫자를(0.5.0 → 0.5.1) 올립니다.
 
+## 0.8.0 (공개 전)
+
+- 춘천 소양강 코스를 더했습니다. 실제 둑길과 다리를 옮긴 18 km 순환 코스로, 자동 운전으로 36분쯤 걸립니다
+
+English:
+
+- New course: the Soyang River in Chuncheon, an 18 km loop on real levee paths and bridges, about 36 minutes on autopilot
+
 ## 0.7.1 (2026-12-24)
 
 - 시작 화면에 의견 보내기를 넣었습니다. GitHub 계정이 필요합니다

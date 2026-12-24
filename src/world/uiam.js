@@ -1,8 +1,10 @@
-// 춘천 의암호: 실제 순환 자전거길 27 km와 그 둘레의 땅. country.js와 같은 이름의 함수를 내보낸다. 자료는 scripts/bake_uiam.py가 만든다
-import D from './uiam.json';
+// 춘천의 두 코스(의암호 27 km, 소양강 18 km): 실제 순환 자전거길과 그 둘레의 땅. country.js와 같은 이름의 함수를 내보낸다. 자료는 scripts/bake_uiam.py가 만든다
+import { COURSE, SOY } from '../core/course.js';
+import * as spec from './uiamspec.js';
 import { snoise, fbm, ridged, clamp, lerp, smooth } from '../core/noise.js';
 
-export const ROAD_HALF = 3.6, DS = 2, SECTIONS = ['숲길', '들녘', '강변', '마을'], WORLD = 12288, RING = WORLD / 2 - 88, HALF = 2.1;
+export const ROAD_HALF = 3.6, DS = 2, SECTIONS = ['숲길', '들녘', '강변', '마을'], WORLD = SOY ? 8192 : 12288, RING = WORLD / 2 - 88, HALF = 2.1;
+const D = (await (SOY ? import('./soyang.json') : import('./uiam.json'))).default, Q = SOY ? spec.soyang : spec.uiam;
 export const data = D, OX = -2038, OZ = 2190; // 처음 만든 8 km 구간의 좌표를 옮기는 값
 /* ---------- 중심선 ---------- */
 const pairs = (A) => Array.from({ length: A.length / 2 }, (_, i) => [A[i * 2], A[i * 2 + 1]]);
@@ -16,7 +18,7 @@ function curve(P, step, ring) { const n = P.length, m = n - 1, lo = (i, d) => (r
 const M = curve(line, STEP, true);
 export const PX = M.X, PZ = M.Z, PY = M.Y, TX = M.TX, TZ = M.TZ, CURV = M.K, GRADE = M.G;
 /* 나란히 가는 차도. 늘 오른쪽에 있고, 자전거길과 함께 큰 다리를 건너기도 한다 */
-export const sides = D.side.map((q) => Object.assign(curve(pairs(q.p).map((p, i) => [...p, q.y[i]]), 4), { name: q.name })), [car, old] = sides;
+export const sides = D.side.map((q) => Object.assign(curve(pairs(q.p).map((p, i) => [...p, q.y[i]]), 4), { name: q.name })), car = sides[0], old = sides.find((c) => c.name === '옛경춘로');
 
 export const branches = [], CROSS = { x: 1e9, z: 1e9, lo: -1e9, hi: -1e9, half: 0, r: 0 }, REV = 400000, isRev = () => false, branchOf = () => null, layer = { s: 0 };
 export const wrapS = (s) => { const m = s % LENGTH; return m < 0 ? m + LENGTH : m; }, flip = (s) => s, toMain = (s) => s;
@@ -24,9 +26,8 @@ const at = (A, s) => { const f = wrapS(s) / STEP, i = Math.min(N - 1, Math.floor
 export const roadY = (s) => at(PY, s), grade = (s) => at(GRADE, s), curvature = (s) => at(CURV, s);
 export function frame(s, o = {}) { o.x = at(PX, s); o.z = at(PZ, s); o.y = at(PY, s); const tx = at(TX, s), tz = at(TZ, s), l = Math.hypot(tx, tz); o.tx = tx / l; o.tz = tz / l; o.rx = -o.tz; o.rz = o.tx; o.grade = at(GRADE, s); o.yaw = Math.atan2(-o.tx, -o.tz); return o; }
 export function point(s, lat, o = {}) { frame(s, o); o.x += o.rx * lat; o.z += o.rz * lat; return o; }
-const TOWN = [[878, 1318], [8720, 9020], [11716, 17342], [18942, 20040], [26422, 27800], [-400, 418]];
 /* 산비탈이 가까우면 숲, 물이 가까우면 강변, 집이 모인 곳은 마을의 소리와 공기를 쓴다 */
-export function sectionWeights(s, out = [0, 0, 0, 0]) { s = wrapS(s); let v = 0; for (const [a, b] of TOWN) v = Math.max(v, smooth(a, a + 120, s) * (1 - smooth(b - 120, b, s))); v *= .7; out[0] = .3 * (1 - v); out[1] = 0; out[2] = .7 * (1 - v); out[3] = v; return out; }
+export function sectionWeights(s, out = [0, 0, 0, 0]) { s = wrapS(s); let v = 0; for (const [a, b] of Q.TOWN) v = Math.max(v, smooth(a, a + 120, s) * (1 - smooth(b - 120, b, s))); v *= .7; out[0] = .3 * (1 - v); out[1] = 0; out[2] = .7 * (1 - v); out[3] = v; return out; }
 export const sectionIndex = (s) => { const w = sectionWeights(s); return w.indexOf(Math.max(...w)); };
 
 /* ---------- 가까운 길 찾기 ---------- */
@@ -37,8 +38,8 @@ const cellAt = (x, z) => { const a = Math.floor((x + WORLD / 2) / CELL), b = Mat
 function near(C, i, x, z, o, ring) { if (i < 0) return null; const m = C.n - 1; for (let q = 0; q < 3; q++) { const k = Math.round(((x - C.X[i]) * C.TX[i] + (z - C.Z[i]) * C.TZ[i]) / C.step); if (!k) break; i = ring ? (i + k + m) % m : clamp(i + k, 0, m); } const dx = x - C.X[i], dz = z - C.Z[i], ds = dx * C.TX[i] + dz * C.TZ[i]; o.lat = dx * -C.TZ[i] + dz * C.TX[i]; o.s = i * C.step + ds; if (ring) o.s = wrapS(o.s); o.end = !ring && ((i === 0 && ds < -2) || (i === m && ds > 2)) ? Math.abs(ds) : 0; o.y = C.Y[i] + (o.end ? 0 : C.G[i] * ds); if (o.end) o.lat = Math.sign(o.lat || 1) * Math.hypot(o.lat, ds); return o; }
 export const nearMain = (x, z, o) => near(M, look(idxM, x, z), x, z, o, true), nearCar = (x, z, o) => { const k = cellAt(x, z); if (k < 0 || idxS[k] < 0) return null; const c = sides[idS[k]]; near(c, idxS[k], x, z, o); o.c = c; o.old = c === old; return o; }, nearBranch = () => null, nearRoad = nearMain, nearDeck = nearMain;
 /* 신연교는 자전거길이 따로 없는 차도다. 그 위에서만 길이 넓어진다 */
-export const bridges = D.bridges.map(([a, b]) => [a, b]), KIND = D.bridges.map((b) => b[2]); const wideB = D.bridges.find((b) => b[2] === 'road');
-export const halfAt = (s) => (s < wideB[0] - 9 || s > wideB[1] + 9) ? HALF : lerp(HALF, ROAD_HALF, smooth(wideB[0] - 2, wideB[0] + 16, s) * (1 - smooth(wideB[1] - 28, wideB[1] + 2, s))), canon = (s, lat) => { const a = Math.abs(lat), h = halfAt(s); return Math.sign(lat) * (a < h ? a * ROAD_HALF / h : a + ROAD_HALF - h); };
+export const bridges = D.bridges.map(([a, b]) => [a, b]), KIND = D.bridges.map((b) => b[2]); /* 넓은 곳: [처음, 끝, 반폭] */ const wideB = D.bridges.find((b) => b[2] === 'road') || [1e9, 1e9], WIDE = [...Q.WIDE]; if (wideB[0] < 1e9) WIDE.push([wideB[0], wideB[1], ROAD_HALF]);
+export const halfAt = (s) => { for (const [a, b, h] of WIDE) if (s > a - 9 && s < b + 9) return lerp(HALF, h, smooth(a - 2, a + 16, s) * (1 - smooth(b - 28, b + 2, s))); return HALF; }, canon = (s, lat) => { const a = Math.abs(lat), h = halfAt(s); return Math.sign(lat) * (a < h ? a * ROAD_HALF / h : a + ROAD_HALF - h); };
 /* 차도까지 남는 자리: 자전거길 띠의 오른쪽 섶이 끝나는 곳 (없으면 5.7) */
 const g1 = {}, g2 = {};
 export const gapR = (s) => { const f = frame(s, g1), c = nearCar(f.x, f.z, g2); return c && !c.end && c.lat < 0 && -c.lat < 17 ? HALF + Math.max(.2, (-c.lat - HALF - ROAD_HALF) / 2) : 5.7 + halfAt(s) - HALF; };
@@ -54,7 +55,7 @@ export const mask = { forest: 0, paddy: 0, rock: 0, gravel: 0, road: 1e9, rail: 
 const GH = { n: 0 }, SH = { n: 0 }, FAR = { n: 0, half: 16000 };
 const pixels = async (url) => { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement('canvas'), n = c.width = c.height = im.width, g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); return [g.getImageData(0, 0, n, n).data, n]; };
 export async function loadDem() {
-  const u = import.meta.env.BASE_URL + 'uiam/'; const [[a, n], [b, m], [c, k]] = await Promise.all(['ground', 'shore', 'far'].map((f) => pixels(u + f + '.png')));
+  const u = import.meta.env.BASE_URL + COURSE + '/'; const [[a, n], [b, m], [c, k]] = await Promise.all(['ground', 'shore', 'far'].map((f) => pixels(u + f + '.png')));
   GH.n = n; GH.A = new Float32Array(n * n); for (let i = 0; i < n * n; i++) GH.A[i] = (a[i * 4] * 256 + a[i * 4 + 1]) / 40 - D.wl;
   SH.n = m; SH.A = new Int8Array(m * m); SH.C = new Uint8Array(m * m); SH.G = new Uint8Array(m * m); SH.R = new Uint8Array(m * m); /* A는 0.5 m, R은 1/255 단위 */ for (let i = 0; i < m * m; i++) { SH.A[i] = b[i * 4] - 128; const t = Math.round(b[i * 4 + 1] / 30); SH.C[i] = t === 1 ? 1 : 0; SH.R[i] = b[i * 4 + 2]; SH.G[i] = t === 4 || t === 5 ? 1 : 0; }
   FAR.n = k; FAR.A = new Float32Array(k * k); for (let i = 0; i < k * k; i++) FAR.A[i] = (c[i * 4] * 256 + c[i * 4 + 1]) / 20 - 100 - D.wl;
@@ -65,7 +66,7 @@ const spl = (G, half, x, z) => { const n = G.n, u = clamp((x / half + 1) * .5) *
 export const dem = (x, z) => (FAR.n ? spl(FAR, FAR.half, x, z) : 0);
 /** 물가까지의 거리(m). 물 위는 음수. 64 m까지만 잰다 */
 export const shore = (x, z) => (SH.n ? bil(SH.A, SH.n, 8, x, z) / 2 : 60);
-export const DAM = 4862; // 이 남쪽의 물은 댐 아래로 흐르는 강이다
+export const DAM = SOY ? 1e9 : 4862; // 이 남쪽의 물은 댐 아래로 흐르는 강이다
 export const lakes = { low: -15.5 };
 const R_ = {}, C_ = {};
 export function height(x, z) {
@@ -96,19 +97,11 @@ export function height(x, z) {
 /* ---------- 다리와 데크 ---------- */
 const over = (L, s) => { for (const [a, b] of L) if (s > a - 4 && s < b + 4) return smooth(a - 4, a + 3, s) * (1 - smooth(b - 3, b + 4, s)); return 0; }, sideB = bridges.filter((_, k) => KIND[k] === 'side');
 export const bridgeAt = (s) => over(bridges, wrapS(s)), sideBridgeAt = (s) => over(sideB, wrapS(s));
-/* 길바닥과 난간은 라이딩 영상에서 구간마다 확인한 모습이다. 바닥: 3 회색 아스팔트, 4 붉은 포장, 5 가로 널판 */
-/* 8.2 km 뒤쪽은 라이딩 영상의 시각을 거리로 바꿔 잡은 것이라 몇십 m 다를 수 있다 */
-const within = (s, L) => L.some(([a, b]) => s > a && s < b), pick = (s, L) => { for (const [e, v] of L) if (s < e) return v; }, RED = [[1958, 2338], [5186, 5824]], PLANK = [[390, 506], [1234, 1292], [6172, 6322], [6552, 6712], [7268, 8042], [9006, 9726], [11182, 11442], [14784, 14850], [22062, 23142]];
-/* 길바닥: 1 차도 겸용 다리, 2.7 파란 선 없는 아스팔트, 3 아스팔트, 4 붉은 포장, 4.3 파란 선 없는 붉은 포장, 5 널판 */
-export const surfAt = (s) => (s > wideB[0] && s < wideB[1] ? 1 : within(s, PLANK) ? 5 : within(s, RED) ? 4 : s > 16324 && s < 16836 ? 4.3 : s > 8042 && s < 23142 ? 2.7 : 3);
-const RAILS = [[8120, 'dark'], [9000, null], [9732, 'dark'], [11178, null], [11446, 'dark'], [11966, 'brown'], [12942, null], [13092, 'white'], [14784, 'pole'], [14850, 'brown'], [16318, 'pole'], [16842, 'white'], [17942, 'pipe'], [20080, 'rope'], [20730, 'silver'], [21148, 'blue'], [21258, null], [22058, 'blue'], [23146, 'flat'], [1e9, 'blue']];
-export const railAt = (s) => (s > wideB[0] - 3 && s < wideB[1] + 3 ? null : s > wideB[1] ? pick(s, RAILS) : within(s, PLANK) ? 'brown' : s > 4385 && s < 4514 ? 'blue3' : s > 4230 && s < 5190 ? 'black' : 'blue');
-/* 시내 호숫가에서는 물 쪽에 적갈색 보행로가 나란히 간다. 소양강 둑길은 양옆이 흰 경계석이다 */
-export const WALK = [[13098, 14778], [14856, 15934]], walkAt = (s) => within(s, WALK), CURB = [[16882, 20070]];
-/* 줄지어 선 나무: [시작, 끝, 횡거리, 나무, 간격, 크기] */
-export const AVENUES = [[8720, 8990, 7.6, 'larch', 7, 1], [9768, 10168, 8, 'larch', 7, 1], [10438, 10718, -4.4, 'ginkgo', 8, .55], [11996, 12916, 5.2, 'zelkova', 11, 1], [12002, 12916, -5.6, 'oak', 12, .95], [13102, 14754, -6.6, 'maple', 10, 1], [13104, 14754, 5.4, 'zelkova', 9, .9], [14884, 15954, 7.2, 'maple', 9, .75], [17962, 20040, 4.9, 'maple', 9, 1.1], [17968, 20040, -5.4, 'maple', 10, 1.05], [21278, 22038, -6.2, 'zelkova', 10, .95], [23166, 26402, -6.4, 'maple', 11, 1.1], [26442, 26818, 6.6, 'larch', 6.5, 1]];
-/* 옛경춘로 차도를 덮은 낙석 방지 터널 두 곳. 신연교에서 잰 시간으로 자리를 옮겼다 */
-export const GALLERY = [[6192, 6312, 'post'], [6576, 6684, 'arch']], inGallery = (s, m = 0) => GALLERY.some(([a, b]) => s > a - m && s < b + m);
+/* 길바닥: 1 차도 겸용 다리, 2.7 파란 선 없는 아스팔트, 3 아스팔트, 4 붉은 포장, 4.3 파란 선 없는 붉은 포장, 5 널판, 6 콘크리트, 7·8 붉은 자전거길과 강 쪽 보행로(초록, 회색) */
+const within = (s, L) => L.some(([a, b]) => s > a && s < b), pick = (s, L) => { for (const [e, v] of L) if (s < e) return v; };
+export const surfAt = SOY ? (s) => pick(wrapS(s), Q.SURF) : (s) => (s > wideB[0] && s < wideB[1] ? 1 : within(s, Q.PLANK) ? 5 : within(s, Q.RED) ? 4 : s > 16324 && s < 16836 ? 4.3 : s > 8042 && s < 23142 ? 2.7 : 3);
+export const railAt = SOY ? (s) => pick(s, Q.RAILS) : (s) => (s > wideB[0] - 3 && s < wideB[1] + 3 ? null : s > wideB[1] ? pick(s, Q.RAILS) : within(s, Q.PLANK) ? 'brown' : s > 4385 && s < 4514 ? 'blue3' : s > 4230 && s < 5190 ? 'black' : 'blue');
+export const { WALK, CURB, AVENUES, GALLERY } = Q, walkAt = (s) => within(s, WALK), inGallery = (s, m = 0) => GALLERY.some(([a, b]) => s > a - m && s < b + m);
 export const onBridge = (s, m = 0) => (s = wrapS(s), bridges.some(([a, b]) => s > a - m && s < b + m));
 export const ditches = new Map(), DITCH = { a: 4.36, b: 4.98, wall: .1, deep: .42 }, ditchAt = () => 0, STOPS = [], stopAt = (u) => u * LENGTH;
 export function stripDrop(d) { return d < 3.62 ? -.018 * d : d < 4.3 ? lerp(-.065, -.12, (d - 3.62) / .68) : d < 5.6 ? lerp(-.12, -.29, (d - 4.3) / 1.3) : lerp(-.29, -1.1, (d - 5.6) / 1.6); }
