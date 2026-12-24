@@ -4,6 +4,7 @@ import { Local, canvasTex } from './props.js';
 import { data as D, HALF, nearMain, nearCar, gapR } from './uiam.js';
 import { frame, height, ground, point, LENGTH } from './route.js';
 import { arch, maiden, soyang } from './uiamspots.js';
+import { PAVED } from '../core/course.js';
 import { lerp, smooth } from '../core/noise.js';
 
 const CON = '#a3a196', DK = '#8b887d', AS = '#4c4e50', STL = '#b4b9b9', q = {}, f = {};
@@ -23,16 +24,18 @@ function span(P, [name, x0, z0, x1, z1]) {
   else { top = (t) => { const k = (t - t0) / (t1 - t0); return lerp(a.y, b.y, k) - .06 + 1.5 * Math.sin(Math.PI * k) ** 2 * smooth(0, .12, k) * smooth(1, .88, k); }; }
   for (const h of [a, b]) if (flat(h.t)) P.junc.push([h.s, o.w / 2 + 1.4]);
   const n = Math.ceil((t1 - t0) / 12), S = (t1 - t0) / n;
+  /* 난간은 자전거길 앞에서 멈춘다. 길이 비스듬히 지나면 양쪽 끝나는 자리가 다르다 */ const stop = (d, h, k) => { if (!flat(h.t)) return k > 0 ? t0 : t1; const side = (t, e) => { const [x, z] = xz(t), m = nearMain(x - uz * e, z + ux * e, q); return m ? m.lat : 0; }, g = Math.sign(side(h.t + k * 14, 0)), e = d * (o.w / 2 + .22); let t = h.t + k * 14; for (let i = 0; i < 120 && side(t, e) * g > HALF + .55; i++) t -= k * .25; return t; }, ends = [-1, 1].map((d) => [stop(d, a, 1), stop(d, b, -1)]);
   for (let i = 0; i < n; i++) { const t = t0 + (i + .5) * S, y0 = top(t - S / 2), y1 = top(t + S / 2), y = (y0 + y1) / 2, R = Math.atan2(y1 - y0, S), [x, z] = xz(t), L = new Local(P.bag, x, y, z, yaw), N = S + .12, low = y - gy(t) < 1.2 && o.up; P.foot.push([x, z, o.w / 2 + 1]);
     L.box(AS, 0, -.1, 0, o.w, .2, N, R); L.box('#c9a53c', 0, .012, 0, .14, .02, N, R); if (o.w > 9.5) for (const d of [-1, 1]) L.box('#d5d6d1', d * (o.w / 2 - 1.1), .012, 0, .12, .02, N, R);
     L.box(DK, 0, -.55, 0, o.w + .9, .7, N, R); if (!low) for (const d of o.w > 9.5 ? [-3.6, 0, 3.6] : [-2.8, 2.8]) L.box(o.hue || CON, d, -1.7, 0, o.old ? .7 : 1.5, 1.7, N, R); if (low) L.box('#77766a', 0, -2.4, 0, o.w + 2.6, 3.4, N, R);
-    for (const d of [-1, 1]) { const e = d * (o.w / 2 + .22);
-      if (o.old) { L.box('#b0ab9c', e, .98, 0, .34, .2, N, R); L.box('#a5a091', e, .1, 0, .34, .3, N, R); for (let k = 0; k < 8; k++) L.box('#aaa596', e, .54, (k - 3.5) * S / 8, .2, .7, .34); } // 옛 다리의 콘크리트 난간
-      else { L.box('#a5a298', e, .22, 0, .36, .62, N, R); for (const h of [.82, 1.14]) L.box(STL, e, h, 0, .08, .1, N, R); for (const k of [-.33, 0, .33]) L.box(STL, e, .8, k * S, .1, .8, .1); }
+    if (y - gy(t) < .9) PAVED.push([x, z, ux, uz, S / 2 + .2, o.w / 2 + .6]);
+    for (const d of [-1, 1]) { const e = d * (o.w / 2 + .22), [ea, eb] = ends[d > 0 ? 1 : 0], ta = Math.max(t - S / 2, ea), tb = Math.min(t + S / 2, eb), N = tb - ta + .12, dz = t - (ta + tb) / 2, dy = -dz * Math.sin(R), cut = N < S; if (tb - ta < .3) continue;
+      if (o.old) { L.box('#b0ab9c', e, .98 + dy, dz, .34, .2, N, R); L.box('#a5a091', e, .1 + dy, dz, .34, .3, N, R); for (let k = 0; k < 8; k++) if (!cut || Math.abs((k - 3.5) * S / 8 - dz) < N / 2) L.box('#aaa596', e, .54, (k - 3.5) * S / 8, .2, .7, .34); } // 옛 다리의 콘크리트 난간
+      else { L.box('#a5a298', e, .22 + dy, dz, .36, .62, N, R); for (const h of [.82, 1.14]) L.box(STL, e, h + dy, dz, .08, .1, N, R); for (const k of [-.33, 0, .33]) if (!cut || Math.abs(k * S - dz) < N / 2) L.box(STL, e, .8, k * S, .1, .8, .1); }
       if (i % 3 === 1) { L.cyl('#c9cdcc', d * (o.w / 2 + .1), 4.4, 0, .08, 8.6); L.box('#c9cdcc', d * (o.w / 2 - .9), 8.6, 0, 2.1, .09, .12); L.box('#eceeeb', d * (o.w / 2 - 1.9), 8.55, 0, .6, .1, .26); } } }
   for (let t = t0 + o.gap / 2; t < t1 - 6; t += o.gap) { const [x, z] = xz(t), m = nearMain(x, z, q), y = top(t), g = height(x, z) - 1.5; if (m && Math.abs(m.lat) < 6) continue; const c = nearCar(x, z, f); if (c && Math.abs(c.lat) < 6.5) continue; if (y - g < 3.2) continue; const L = new Local(P.bag, x, 0, z, yaw), w = o.w / 2 - 1.6;
     L.box(CON, 0, y - 3.1, 0, o.w + .4, 1.2, 2); if (o.old) for (const d of [-w, 0, w]) L.cyl('#969284', d, (y - 3.5 + g) / 2, 0, .62, y - 3.5 - g); else for (const d of [-w * .7, w * .7]) L.cyl('#9b988c', d, (y - 3.6 + g) / 2, 0, 1.05, y - 3.6 - g); }
-  for (const h of [a, b]) if (flat(h.t)) { const c = gapR(h.s), p = frame(h.s, {}), L = new Local(P.bag, p.x, p.y, p.z, p.yaw), w = Math.max(.6, (c - HALF) * 2 + .5); if (c < 9) { const v = nearCar(p.x + p.rx * 7, p.z + p.rz * 7, {}), dy = v ? v.y - p.y : 0; L.box(AS, HALF + w / 2 - .1, -.2 + dy / 2, 0, w, .3, o.w + 1, 0, 0, Math.atan2(dy, w)); } for (let k = -3; k <= 3; k++) L.box('#dcddd8', 0, .014, k * o.w / 8, HALF * 1.9, .02, .5); } // 자전거길 위의 횡단 표시와 차도로 이어지는 바닥
+  for (const h of [a, b]) if (flat(h.t)) { const c = gapR(h.s), p = frame(h.s, {}), L = new Local(P.bag, p.x, p.y, p.z, p.yaw), w = Math.max(.6, (c - HALF) * 2 + .5); if (c < 9) { { const k = HALF + w / 2 - .1; PAVED.push([p.x + p.rx * k, p.z + p.rz * k, p.rx, p.rz, w / 2 + .2, o.w / 2 + .7]); } const v = nearCar(p.x + p.rx * 7, p.z + p.rz * 7, {}), dy = v ? v.y - p.y : 0; L.box(AS, HALF + w / 2 - .1, -.2 + dy / 2, 0, w, .3, o.w + 1, 0, 0, Math.atan2(dy, w)); } for (let k = -3; k <= 3; k++) L.box('#dcddd8', 0, .014, k * o.w / 8, HALF * 1.9, .02, .5); } // 자전거길 위의 횡단 표시와 차도로 이어지는 바닥
 }
 export function cross(P) { P.junc = []; for (const b of D.over) span(P, b); }
 

@@ -6,12 +6,14 @@
 
 - 춘천 소양강 코스를 더했습니다. 실제 둑길과 다리를 옮긴 18 km 순환 코스로, 자동 운전으로 36분쯤 걸립니다
 - 시간대에 저녁과 밤을 추가했습니다. 가로등과 창문에 불이 켜지고 전조등이 길을 비춥니다. 달과 별이 뜨고, 여름밤에는 반딧불이가 날며, 밤에 들리는 소리도 다릅니다
+- 의암호 코스에서 전봇대와 케이블카 승강장이 자전거길에 걸쳐 있던 것을 비켜 세웠습니다
 - 높이가 낮은 화면에서 시작 화면의 단추가 겹치거나 잘리던 문제를 고쳤습니다
 
 English:
 
 - New course: the Soyang River in Chuncheon, an 18 km loop on real levee paths and bridges, about 36 minutes on autopilot
 - Added dusk and night: street lamps, lit windows, a headlight, the moon and stars, summer fireflies and night sounds
+- Uiam Lake course: moved utility poles and the cable car station that stood in the bike path
 - Fixed overlapping or cut-off buttons on the start screen of short displays
 
 ## 0.7.1 (2026-12-24)
