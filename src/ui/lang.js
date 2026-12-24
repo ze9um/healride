@@ -8,7 +8,7 @@ const EN = {
   // 출발 화면
   '점수도 순위도 없이, 한국 시골길 한 바퀴': 'No scores. Just a quiet Korean country road', '의견 보내기': 'Feedback', 'GitHub에서 소개 보기와 별 주기': 'Read more and star on GitHub',
   '코스': 'Course', '시골길': 'Country', '춘천 의암호': 'Uiam Lake', '춘천에서 호수를 담아 오는 중': 'Bringing the lake over from Chuncheon', '춘천 소양강': 'Soyang River', '춘천에서 강을 담아 오는 중': 'Bringing the river over from Chuncheon', '지도 자료': 'Map data',
-  '힐라이드': 'Heal Ride', '자동': 'Auto', '자동 운전': 'Autopilot', '조향': 'Steer', '페달': 'Pedal', '브레이크': 'Brake', '둘러보기': 'Look around', '벨': 'Bell', '자전거 벨': 'Bike bell',
+  '힐라이드': 'Heal Ride', '자동': 'Auto', '자동 운전': 'Autopilot', '직접 운전': 'Ride it yourself', '둘러보기': 'Look around', '벨': 'Bell',
   '가운데 누르면 멈춤': 'Tap center to pause', '길게 누르면 버튼 숨김': 'Hold to hide buttons', '출발': 'Start riding',
   // 달리는 화면
   '자전거 주행 화면': 'Bike ride view', '거리': 'Distance', '경사': 'Slope', '음량': 'Volume', '전체 화면': 'Full screen', '왼쪽': 'Left', '오른쪽': 'Right',
