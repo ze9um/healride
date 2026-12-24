@@ -22,6 +22,7 @@ export const MEET = {
   duck: { w: (e) => 1.7 * e.r, gap: 420 },
   goose: { w: (e) => (e.au + 1.2 * e.wi) * e.dry * (1.0 * e.v + .8 * e.r + .5 * e.m) * (.25 + e.eve + .5 * e.mor), gap: 1100 },
 };
+const NOCT = new Set(['gorani', 'cat', 'dog', 'goose', 'duck']); // 밤에도 다니는 것들
 const FLY = { sparrow: { n: () => 6 + (R() * 7 | 0), trig: 9.5, v: 7.5, up: 3.2, hz: 15, amp: 1.0, spread: 1.1, lat: [3.4, 4.0], d: [55, 85], snd: ['flutter', .10] }, magpie: { n: () => 1 + (R() * 2 | 0), trig: 10, v: 6.5, up: 2.6, hz: 5, amp: .75, spread: 1.1, lat: [3.4, 4.1], d: [55, 90], snd: ['magpie', .16] }, pheasant: { n: () => 1, trig: 12, v: 11, up: 3.4, hz: 9, amp: .9, spread: 0, lat: [3.7, 4.3], d: [55, 85], snd: ['pheasant', .22] }, egret: { n: () => 1 + (R() * 1.6 | 0), trig: 24, v: 6.2, up: 1.5, hz: 2.1, amp: .62, spread: 5, lat: [8.5, 20], d: [85, 130], snd: ['heron', .10] } };
 const MOVES = {
   /* 앉아 있다가 날아오르는 새 */
@@ -117,7 +118,7 @@ export class Life {
   trunk(t) { return { x: t.x, z: t.z, r: this.f.types[t.sp].sp.r * t.m.elements[5] }; }
   foot(T, a) { const d = Math.hypot(a.x - T.x, a.z - T.z) || 1; return { x: T.x + (a.x - T.x) / d * (T.r + .1), z: T.z + (a.z - T.z) / d * (T.r + .1) }; }
   /** 지금 만날 만한 것 하나를 고른다 */
-  choose() { const e = this.e, W = Object.entries(MEET).map(([k, m]) => [k, this.D.has(k) && (this.dist - (this.last[k] ?? -1e9)) > m.gap ? m.w(e) / (1 + .5 * (this.met[k] || 0)) : 0]), sum = W.reduce((a, q) => a + q[1], 0); let x = R() * sum; if (sum < .05) return null; for (const [k, w] of W) if (w && (x -= w) <= 0) return k; return null; }
+  choose() { const e = this.e, W = Object.entries(MEET).map(([k, m]) => [k, this.D.has(k) && (this.dist - (this.last[k] ?? -1e9)) > m.gap ? m.w(e) * (e.nig && !NOCT.has(k) ? 0 : 1) / (1 + .5 * (this.met[k] || 0)) : 0]), sum = W.reduce((a, q) => a + q[1], 0); let x = R() * sum; if (sum < .05) return null; for (const [k, w] of W) if (w && (x -= w) <= 0) return k; return null; }
   update(dt, r, e, cam) {
     this.r = r; this.e = e; this.t += dt; this.dist = r.dist; if (Math.hypot(r.x - this.px, r.z - this.pz) > 30) { this.actors.length = 0; this.next = r.dist + 30; this.last = {}; this.bugs = null; } this.px = r.x; this.pz = r.z;
     if (!this.hold && r.dist > this.next && this.actors.length < 6) { const k = this.choose(); this.next = r.dist + (k && this.spawn(k) ? rr(75, 150) : 14); }
@@ -125,7 +126,7 @@ export class Life {
   }
   /* 봄·여름에는 나비, 늦여름부터 가을에는 고추잠자리가 길가를 맴돈다 */
   insects(dt, r, e) {
-    const k = e.dry < .5 || e.wi || e.eve && !e.au ? null : e.au ? 'dragonfly' : 'butterfly'; if (!k || !this.D.has(k)) { this.bugs = null; return; } if (this.bugs?.k !== k) this.bugs = { k, list: Array.from({ length: k === 'butterfly' ? 7 : 11 }, () => ({ d: rr(4, 50), new: 1 })) };
+    const k = e.dry < .5 || e.wi || e.nig || e.eve && !e.au ? null : e.au ? 'dragonfly' : 'butterfly'; if (!k || !this.D.has(k)) { this.bugs = null; return; } if (this.bugs?.k !== k) this.bugs = { k, list: Array.from({ length: k === 'butterfly' ? 7 : 11 }, () => ({ d: rr(4, 50), new: 1 })) };
     const place = (b, d) => { const p = point(ahead(r.s, d), (R() < .5 ? -1 : 1) * rr(3.6, 8), P); b.cx = p.x; b.cz = p.z; b.cy = ground(p.x, p.z) + (k === 'butterfly' ? rr(.6, 1.3) : rr(1.0, 2.2)); b.w = R() * 6.28; b.t = R() * 20; b.x = b.cx; b.z = b.cz; b.yaw = 0; }; const fx = -Math.sin(r.yaw), fz = -Math.cos(r.yaw);
     for (const b of this.bugs.list) { if (b.new) { b.new = 0; place(b, b.d); } if ((b.cx - r.x) * fx + (b.cz - r.z) * fz < -4 || Math.hypot(b.cx - r.x, b.cz - r.z) > 75) place(b, rr(38, 62)); b.t += dt; const f = k === 'butterfly', T = b.t * (f ? .9 : .55) + b.w, q = f ? 1.0 : 1.7, dash = f ? T : T + Math.sin(T * 2.3) * .7, nx = b.cx + Math.sin(dash) * q + Math.sin(T * 2.7) * .3, nz = b.cz + Math.cos(dash * .83) * q, mx = nx - b.x, mz = nz - b.z; if (mx * mx + mz * mz > 1e-8) b.yaw = turn(b.yaw, yawTo(mx, mz), 1 - Math.exp(-dt * 9)); b.x = nx; b.z = nz; this.D.bug(k, { x: nx, y: b.cy + (f ? Math.sin(b.t * 5 + b.w) * .10 : Math.sin(b.t * .9 + b.w) * .18), z: nz, yaw: b.yaw, s: f ? 1.15 : 1.25, a: f ? .35 + 1.0 * Math.sin(b.t * 52 + b.w) : .1 + .3 * Math.sin(b.t * 170) }); }
   }

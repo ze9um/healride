@@ -55,7 +55,7 @@ npm run verify   # headless Chromium checks (needs Playwright), results in verif
 | ← / Q, → / D | Steer |
 | A | Autopilot |
 | C | First / third person |
-| T | Time of day: morning, day, sunset |
+| T | Time of day: morning, day, sunset, dusk, night |
 | E | Season: spring, summer, autumn, winter |
 | R | Weather: clear, cloudy, wind, rain (snow in winter) |
 | G | Change rider |

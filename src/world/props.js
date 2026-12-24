@@ -35,6 +35,12 @@ export function weathered(extra = {}) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPw, vNw2;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vPw = (modelMatrix*${'vec4(position,1.)'}).xyz; vNw2 = normal;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPw, vNw2; uniform sampler2D tN; uniform float uSnow;').replace('#include <color_fragment>', `#include <color_fragment>\n { vec3 w = abs(vNw2); vec2 q = w.y > .6 ? vPw.xz : (w.x > w.z ? vPw.zy : vPw.xy); float a = texture2D(tN, q*.23).r, b = texture2D(tN, q*1.1).g, st = texture2D(tN, vec2((vPw.x+vPw.z)*.55, vPw.y*.05)).g; diffuseColor.rgb *= .72 + .42*a + .22*(b-.5); if(w.y < .6) diffuseColor.rgb *= 1. - .34*smoothstep(.5,.75,st); if(uSnow > .01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.76,.80,.86), smoothstep(.55,.8,vNw2.y)*smoothstep(.72-uSnow*.62,.90-uSnow*.55, a*.6+b*.25+.15)); }`); }, 'prop');
 }
+/** 유리창 빛깔. 붉은 기가 푸른 기보다 조금 세면 밤에 불이 켜지는 창이다. wide: 창 여러 칸을 묶은 띠 */
+export const paneCol = (a, b, k, wide = false) => { const h = Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1; return wide ? [.125, .095, .045] : h < k ? [.12, .095, .08] : [.07, .095, .105]; };
+export function glassMat(atm) {
+  const m = hook(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: .75, vertexColors: true, roughness: .14, metalness: .25 }), (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `if(uNt > .01 && vColor.r > vColor.g + .012 && vColor.r < .16){ vec3 pc = vAtm*mat3(viewMatrix) + cameraPosition, ce = floor(pc/vec3(3.,3.1,3.)); float hw = fract(sin(dot(ce, vec3(12.9,78.2,37.7)))*43758.5), on = vColor.b < .062 ? step(.58, hw) : 1.; totalEmissiveRadiance += mix(vec3(1.,.62,.30), vec3(.95,.90,.74), step(.72, fract(hw*7.3)))*(.42+.4*fract(hw*3.1))*on*uNt; }`); }, 'glassN');
+  atm.envUsers.push(m); return m;
+}
 export function metalMat(atm, o) { const m = hook(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: .75, ...o }), null, 'metal' + (o.vertexColors ? 'v' : '')); atm.envUsers.push(m); return m; }
 
 /* ---------- 캔버스 그림 ---------- */
@@ -61,8 +67,8 @@ const stoneText = (t) => canvasTex(512, 640, (g, w, h) => { g.clearRect(0, 0, w,
 const NB = {};
 export class Props {
   constructor(scene, atm, own = false) { // own: 다른 코스가 이 도구만 빌려 쓴다
-    this.scene = scene; this.bag = new Bag(); this.gbag = new Bag(); this.foot = []; const r = this.r = rng(4242); this.atm = atm; this.f = {};
-    this.mat = weathered(); this.metal = metalMat(atm, { color: 0xc2c4c0, roughness: .6, metalness: .18 }); this.glass = metalMat(atm, { vertexColors: true, roughness: .14, metalness: .25 });
+    this.scene = scene; this.bag = new Bag(); this.gbag = new Bag(); this.lamps = []; this.foot = []; const r = this.r = rng(4242); this.atm = atm; this.f = {};
+    this.mat = weathered(); this.metal = metalMat(atm, { color: 0xc2c4c0, roughness: .6, metalness: .18 }); this.glass = glassMat(atm);
     this.signGeo = new THREE.PlaneGeometry(1, 1);
     if (own) { this.runs = []; this.walls = []; this.stops = []; return; }
     this.runs = railRuns(); const { posts, refl } = buildRails(scene, this.runs, this.metal);
@@ -70,14 +76,14 @@ export class Props {
     this.bridges(); this.houses(); this.greenhouses(); this.busStops(); this.stoneWalls(); this.poles(); this.signs(); this.riverRocks(); this.ford(); railProps(this, Local, { limit: heightLimit() }); this.bikePath();
     this.bag.build(scene, this.mat); this.gbag.build(scene, this.glass);
   }
-  lamp(c) { return hook(new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: .16 }), null, 'lamp'); }
+  lamp(c) { return hook(new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: .16 }), (sh) => { sh.fragmentShader = '#define RETRO 14.\n' + sh.fragmentShader; }, 'refl'); }
   /* 맞은편 길 위도 빈자리가 아니다. side: 샛길을 꾸미는 중 */
   side = false; sight = []; clear = (x, z, r) => { const o = (this.side ? nearMain : nearBranch)(x, z, NB); if (o && Math.abs(o.lat) < 4.4 + r) return true; if (Math.hypot(x - CROSS.x, z - CROSS.z) < 27 + r) return true; if (nearRail(x, z, NB)) { height(x, z); if (mask.rail < r + .4) return true; } for (const f of this.sight.length ? this.foot.concat(this.sight) : this.foot) { const dx = f[0] - x, dz = f[1] - z, q = f[2] + r; if (dx * dx + dz * dz < q * q) return true; } return false; };
   inst(geo, mat, mats, chunk = 200, far = 380) { for (let i = 0; i < mats.length; i += chunk) { const s = mats.slice(i, i + chunk), m = new THREE.InstancedMesh(geo, mat, s.length); m.userData.far = far; s.forEach((x, k) => m.setMatrixAt(k, x)); m.computeBoundingSphere(); if (geo.userData.lv) useLods(m, (c) => (c.position.distanceTo(m.boundingSphere.center) - m.boundingSphere.radius > 45 ? 1 : 0), 1); m.castShadow = m.receiveShadow = true; this.scene.add(m); } }
   /** 거리 한계를 정한다. 그 거리에서는 돌이나 표지판이 1~2픽셀이라 사라져도 티가 나지 않는다 */
   seal() { this.far = []; this.last = V(1e9, 0, 0); this.scene.traverse((m) => { if (!m.isMesh || !m.frustumCulled) return; const inst = m.isInstancedMesh, sign = m.geometry === this.signGeo; if (!inst && !sign && !m.userData.far && m.material !== this.mat && m.material !== this.glass) return; m.updateMatrixWorld(); const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const o = inst ? m : g; if (!o.boundingBox) o.computeBoundingBox(); const s = o.boundingSphere.clone().applyMatrix4(m.matrixWorld), top = o.boundingBox.clone().applyMatrix4(m.matrixWorld).max.y; this.far.push({ m, s, top, d: (m.userData.far || (inst ? 380 : sign ? 600 : 1500)) + s.radius }); }); }
   cull(p, hz) { const f = U.uFog.value, k = f.x + f.y; if (this.last.distanceToSquared(p) < 36 && Math.abs(k - this.fogK) < k * .03) return; this.last.copy(p); this.fogK = k; /* 날씨가 바뀌면 멈춰 있어도 다시 고른다 */ for (const { m, s, d, top } of this.far) m.visible = s.center.distanceToSquared(p) < d * d && !fogged(p.y, top, s.center.distanceTo(p) - s.radius) && !hz?.hides(s.center.x, s.center.z, s.radius, top); }
-  signMesh(tex, w, h, cut = 0) { const m = new THREE.Mesh(this.signGeo, hook(new THREE.MeshLambertMaterial({ map: tex, alphaTest: cut, alphaToCoverage: cut > 0 }), (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('vMapUv )', 'vMapUv, -1.1 )')); } /* 낮은 해상도에서도 글자가 뭉개지지 않게 한 단계 선명한 그림을 읽는다. 여러 프레임을 모으므로 자글거리지 않는다 */, 'sign' + cut)); m.scale.set(w, h, 1); m.updateMatrix(); m.matrixAutoUpdate = true; m.castShadow = false; m.receiveShadow = true; return m; }
+  signMesh(tex, w, h, cut = 0) { const m = new THREE.Mesh(this.signGeo, hook(new THREE.MeshLambertMaterial({ map: tex, alphaTest: cut, alphaToCoverage: cut > 0 }), (sh) => { sh.fragmentShader = '#define RETRO 3.2\n' + sh.fragmentShader.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('vMapUv )', 'vMapUv, -1.1 )')); } /* 낮은 해상도에서도 글자가 뭉개지지 않게 한 단계 선명한 그림을 읽는다. 여러 프레임을 모으므로 자글거리지 않는다 */, 'sign' + cut)); m.scale.set(w, h, 1); m.updateMatrix(); m.matrixAutoUpdate = true; m.castShadow = false; m.receiveShadow = true; return m; }
   /** 도로 위 s, 횡거리 lat 위치의 지역 좌표계. face: 주행자를 바라보는 방향(+1: 진행 차로용) */
   at(s, lat, face = 1) { const p = point(s, lat), y = ground(p.x, p.z), L = new Local(this.bag, p.x, y, p.z, p.yaw + (face < 0 ? Math.PI : 0)); L.x = p.x; L.y = y; L.z = p.z; return L; }
   hang(L, mesh, x, y, z) { const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion(), mesh.scale).premultiply(L.base); m.decompose(mesh.position, mesh.quaternion, mesh.scale); this.scene.add(mesh); }
@@ -98,7 +104,7 @@ export class Props {
     for (const s of [-1, 1]) { const cy = h + rise - (d / 2 + ov) / 2 * Math.tan(pitch) + .07, cz = s * (d / 2 + ov) / 2; L.box(roof, 0, cy, cz, w + 1.3, .09, sl, s * pitch); const n = Math.floor((w + 1.2) / .42); for (let i = 0; i <= n; i++) L.box(roof, -(w + 1.2) / 2 + i * (w + 1.2) / n, cy + .06, cz, .07, .07, sl, s * pitch); L.box('#d6d3c8', 0, h - .13, s * (d / 2 + ov - .06), w + 1.3, .14, .1); }
     L.box(roof, 0, h + rise + .15, 0, w + 1.36, .14, .42);
     const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -d / 2, 0, 0, d / 2, 0, rise, 0], 3)); tri.setAttribute('normal', new THREE.Float32BufferAttribute([1, 0, 0, 1, 0, 0, 1, 0, 0], 3)); L.put(tri, wall, w / 2, h, 0); L.put(tri, wall, -w / 2, h, 0, 0, Math.PI, 0);
-    const win = (cx, cy, ww, hh, side) => { const Z = side * (d / 2 + .03); L.box('#c9ccca', cx, cy, Z, ww + .16, hh + .16, .08); L.box([.035, .045, .055], cx, cy, Z + side * .03, ww, hh, .05, 0, 0, 0, this.gbag); L.box('#c9ccca', cx, cy, Z + side * .06, .06, hh, .04); L.box('#a7a59c', cx, cy - hh / 2 - .1, Z + side * .06, ww + .3, .08, .2); };
+    const win = (cx, cy, ww, hh, side) => { const Z = side * (d / 2 + .03); L.box('#c9ccca', cx, cy, Z, ww + .16, hh + .16, .08); L.box(paneCol(x + cx * 7, z + side + cy, .55), cx, cy, Z + side * .03, ww, hh, .05, 0, 0, 0, this.gbag); L.box('#c9ccca', cx, cy, Z + side * .06, .06, hh, .04); L.box('#a7a59c', cx, cy - hh / 2 - .1, Z + side * .06, ww + .3, .08, .2); };
     for (const s of [1, -1]) { win(-w * .3, 1.55, 1.9, 1.2, s); win(w * .33, 1.55, 1.5, 1.1, s); } win(w * .02, 1.22, 2.5, 2.0, 1); L.box('#a9a79e', w * .02, .12, d / 2 + .8, 4.2, .3, 1.5); L.box(roof, w * .02, 2.62, d / 2 + 1.15, 4.4, .07, 2.3, .1); for (const q of [-2, 2]) L.cyl('#b9bcba', w * .02 + q, 1.3, d / 2 + 2.05, .04, 2.6);
     L.box('#d7d6cf', -w / 2 - .25, .9, d * .2, .32, .7, .85); L.cyl('#9c9f9f', w * .2, h + rise + .5, -.8, .09, 1.3); // 실외기, 굴뚝
     const jars = 4 + (r() * 5 | 0); for (let i = 0; i < jars; i++) { const s = .22 + r() * .17; L.put(JAR, i % 3 ? '#43281a' : '#5a3724', -w / 2 - 2.2 + (i % 3) * .7, s * 1.0 - .02, -d / 2 + 1 + Math.floor(i / 3) * .72, 0, 0, 0, s, s, s); } L.box('#8a877e', -w / 2 - 1.5, -.12, -d / 2 + 1.7, 2.6, .36, 2.6);
@@ -136,20 +142,23 @@ export class Props {
     this.stone = stone; this.stoneMat = mat;
   }
   /** 전봇대 하나를 세우고 앞 전봇대(prev)와 전선으로 잇는다 */
-  pole(p, wires, prev) {
+  pole(p, wires, prev, arm = 0) {
     const r = this.r;
       const y = ground(p.x, p.z), L = new Local(this.bag, p.x, y, p.z, p.yaw), H = 10.5; this.foot.push([p.x, p.z, 1.6]);
       L.put(CONE, '#9b988f', 0, H / 2 - .5, 0, 0, 0, 0, .19, H + 1, .19); for (let i = 0; i < 6; i++) L.cyl(i % 2 ? '#1d1d1b' : '#d6a516', 0, .75 + i * .3, 0, .187 - i * .001, .3); // 하단 황흑 보호대
       L.box('#7d8385', 0, H - .9, 0, 2.3, .1, .1); L.box('#7d8385', 0, H - 2.1, 0, 1.5, .08, .08); for (const x of [-1.05, 0, 1.05]) { L.cyl('#cfd3d2', x, H - .72, 0, .05, .26); L.cyl('#6c3b25', x, H - .62, 0, .075, .05); }
       if (r() < .33) { L.cyl('#8d9496', .42, H - 3.1, 0, .27, .85); L.cyl('#767d7f', .42, H - 2.64, 0, .29, .06); L.cyl('#6c3b25', .42, H - 2.48, .1, .04, .3); } if (r() < .4) L.box('#c4c6c2', .02, 1.75 + 1.4, .22, .32, .44, .16); L.cyl('#474a4b', -.16, 2.4, .12, .035, 5);
+      if (arm) { L.cyl('#8d9496', arm * .75, 6.35, 0, .028, 1.6, 0, 0, Math.PI / 2 - arm * .18); L.box('#d9dcda', arm * 1.62, 6.46, 0, .46, .09, .2, 0, 0, arm * .12); this.lamp3(L, arm * 1.65, 6.36); }
       const top = [[-1.05, H - .58], [0, H - .58], [1.05, H - .58], [-.7, H - 2.05], [.7, H - 2.05], [0, H - 4.0]].map(([x, h]) => V(x, h, 0).applyMatrix4(L.base)); if (prev) for (let i = 0; i < 6; i++) { const a = prev[i], b = top[i], sag = (i === 5 ? .9 : .62) * a.distanceTo(b) / 43; let q = a; for (let k = 1; k <= 14; k++) { const t = k / 14, c = a.clone().lerp(b, t); c.y -= sag * 4 * t * (1 - t); wires.push(q.x, q.y, q.z, c.x, c.y, c.z); q = c; } }
     return top;
   }
+  /** 밤에 켜질 등불 자리를 적어 둔다 */
+  lamp3(L, x, y, z = 0) { const p = V(x, y, z).applyMatrix4(L.base); this.lamps.push([p.x, p.y, p.z]); }
   wire(wires) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const m = hook(new THREE.LineBasicMaterial({ color: 0x1b1c1e, transparent: true, opacity: .62 }), null, 'wire'); const l = new THREE.LineSegments(g, m); this.scene.add(l); }
   poles() {
     const w = [0, 0, 0, 0], r = this.r, wires = [], tops = []; let prev = null;
     for (let s = LENGTH * .3; s < LENGTH * .994; s += 43) { sectionWeights(s, w); if (Math.abs(s - CROSS.hi) < 50) continue; let lat = -7.6, p = point(s, lat); if (onBridge(s, 9)) { lat = -9.5; p = point(s, lat); const v = nearRiver(p.x, p.z, {}); if (v && Math.abs(v.d) < 13) { continue; } } for (let t = 0; t < 5 && this.clear(p.x, p.z, .4); t++) { s += 3; p = point(s, lat); } if (this.clear(p.x, p.z, .4)) continue;
-      prev = { s, top: this.pole(p, wires, prev && s - prev.s < 100 && !railX.some((c) => c.s > prev.s - 6 && c.s < s + 6) ? prev.top : null) }; tops.push(s); }
+      prev = { s, top: this.pole(p, wires, prev && s - prev.s < 100 && !railX.some((c) => c.s > prev.s - 6 && c.s < s + 6) ? prev.top : null, w[3] > .5 || tops.length % 3 === 0 ? 1 : 0) }; tops.push(s); }
     this.wire(wires);
   }
   /* 샛길: 갈림목의 시선유도표지, 굽은 길 표지, 길가 돌담 */

@@ -18,9 +18,9 @@ export const EVENTS = [
   ['heron', .16, 30, (e) => (1 - .5 * e.wi) * ((.5 * e.r + .15 * e.v) * (.6 + .6 * e.eve))],
   ['geese', .20, 45, (e) => (e.au + 1.2 * e.wi) * (e.dry * (1.2 * e.v + .8 * e.r + .2 * e.m) * (e.eve + .15 * e.mor))],
   ['rooster', .15, 30, (e) => (e.dry + .3 * e.rain) * (1.3 * e.m + .35 * e.v) * (1.4 * e.mor + .15 * e.day)],
-  ['dog', .13, 22, (e) => (1 * e.m + .15 * e.v) * (.6 + .6 * e.eve)],
+  ['dog', .13, 22, (e) => (1 * e.m + .15 * e.v + .3 * e.f * e.nig) * (.6 + .6 * e.eve)],
   ['bell', .26, 75, (e) => (.9 * e.f + .3 * e.r) * (e.eve + .7 * e.mor)],
-  ['chime', .11, 16, (e) => (.6 * e.m + .15 * e.f) * (.15 + 1.6 * e.wind)],
+  ['chime', .11, 16, (e) => (.6 * e.m + .15 * e.f) * (.15 + 1.6 * e.wind) + .3 * (e.f + .5 * e.m) * e.nig],
   ['frog', .17, 3, (e) => (1.2 * e.su + .5 * e.sp + .7 * e.au) * (e.rain * (2.6 * e.v + 1.6 * e.r + 1.2 * e.m + .3 * e.f))],
   ['thunder', .20, 150, (e) => (1.5 * e.su + .3 * e.sp + .6 * e.au) * (.3 * e.rain)],
   ['cuckoo', .19, 16, (e) => (e.su + .7 * e.sp) * e.dry * (1.1 * e.f + .8 * e.v + .6 * e.r + .4 * e.m) * (.7 + .6 * e.mor)],
@@ -33,9 +33,10 @@ export const EVENTS = [
   ['duck', .16, 12, (e) => (1.5 * e.wi + .4 * e.au + .2 * e.sp) * (1.4 * e.r + .15 * e.v)],
   ['owl', .24, 25, (e) => 1.2 * e.wi * e.eve * (1.2 * e.f + .3 * e.r + .3 * e.m)],
 ];
+const NIGHT = new Set(['scops', 'owl', 'dog', 'frog', 'mengkong', 'geese', 'bell', 'chime', 'thunder', 'heron', 'duck']); // 깜깜할 때도 들리는 소리
 /** 지금 상황에서 들릴 소리 하나를 고른다. 나올 만한 것이 적으면 조용히 넘긴다 */
-export function pick(e, t, last, rnd = Math.random) { let sum = 0; const W = EVENTS.map(([n, , gap, w]) => { const x = t - (last[n] ?? -1e9) < gap * 1.8 ? 0 : Math.max(0, w(e)); sum += x; return x; }); if (rnd() > sum / (sum + .35)) return null; let k = rnd() * sum; for (let i = 0; i < W.length; i++) if (W[i] && (k -= W[i]) <= 0) return EVENTS[i]; return null; }
-export const scene = (w, timeKey, rain, wind, sea = 'autumn', snow = 0, grey = 0) => ({ sp: +(sea === 'spring'), su: +(sea === 'summer'), au: +(sea === 'autumn'), wi: +(sea === 'winter'), snow, f: w[0], v: w[1], r: w[2], m: w[3], mor: +(timeKey === 'morning'), day: +(timeKey === 'day'), eve: +(timeKey === 'sunset'), rain, dry: (1 - rain) * (1 - .55 * snow) * (1 - .25 * grey), wind: clamp((wind - 1) / 1.3) * (1 - rain) });
+export function pick(e, t, last, rnd = Math.random) { let sum = 0; const W = EVENTS.map(([n, , gap, w]) => { const x = t - (last[n] ?? -1e9) < gap * 1.8 ? 0 : Math.max(0, w(e)) * (e.nig && !NIGHT.has(n) ? 0 : 1); sum += x; return x; }); if (rnd() > sum / (sum + .35)) return null; let k = rnd() * sum; for (let i = 0; i < W.length; i++) if (W[i] && (k -= W[i]) <= 0) return EVENTS[i]; return null; }
+export const scene = (w, timeKey, rain, wind, sea = 'autumn', snow = 0, grey = 0) => ({ sp: +(sea === 'spring'), su: +(sea === 'summer'), au: +(sea === 'autumn'), wi: +(sea === 'winter'), snow, f: w[0], v: w[1], r: w[2], m: w[3], mor: +(timeKey === 'morning'), day: +(timeKey === 'day'), eve: +(['sunset', 'dusk', 'night'].includes(timeKey)), nig: +(timeKey === 'night'), rain, dry: (1 - rain) * (1 - .55 * snow) * (1 - .25 * grey), wind: clamp((wind - 1) / 1.3) * (1 - rain) });
 export class Sound {
   constructor() { this.vol = .5; this.muted = false; this.ready = false; this.levels = {}; this.pcm = {}; this.bufs = {}; this.last = {}; this.log = []; this.nextEv = 0; }
   /** 만들어 둔 소리를 받아 온다. 아직 덜 된 것은 되는 대로 들어온다 */
@@ -103,8 +104,8 @@ export class Sound {
     const on = r.coasting ? 1 : 0; S('hub', on * (.040 + .040 * q), on ? .05 : .03); this.hub.playbackRate.setTargetAtTime(clamp(v / 2.12 * 36 * .02, .05, 6), t, .06); S('chain', r.cadence > .5 ? .009 + .013 * r.effort : 0, .08); this.chainL.frequency.setTargetAtTime(clamp(r.cadence * 5.4, 6, 60), t, .1);
     this.tireR.gain.setTargetAtTime(r.under ? 1.6 : 0, t, .12); this.body(r, t);
     S('river', near * (.13 + .05 * rain) * (1 - .4 * e.wi), .5); S('stream', near * .34 * (1 - .4 * e.wi), .5); // 비가 오면 물이 분다
-    S('night', (.010 + .055 * e.eve + .022 * e.mor + .02 * rain * (e.eve + .3)) * (.5 * e.f + .9 * e.v + .7 * e.r + .7 * e.m) * calm * (1 - .55 * rain) * (e.au + .55 * e.su), 1); S('meadow', (e.au + .6 * e.su) * e.dry * calm * (e.day + .45 * e.mor + .1 * e.eve) * .052 * (e.v + .6 * e.r + .5 * e.m + .1 * e.f), 1); S('cicada', e.au * e.dry * calm * (e.day + .25 * e.eve) * .034 * (e.f + .25 * e.r + .2 * e.m), 1);
-    S('maemi', e.su * e.dry * calm * (e.day + .75 * e.mor + .15 * e.eve) * .046 * (e.f + .75 * e.m + .5 * e.r + .35 * e.v), 1); S('malmae', e.su * e.dry * calm * (e.day + .1 * e.mor + .25 * e.eve) * .024 * (.6 * e.f + e.m + .5 * e.r + .3 * e.v), 1.5);
+    S('night', (.010 + .055 * e.eve + .022 * e.mor + .02 * rain * (e.eve + .3)) * (.5 * e.f + .9 * e.v + .7 * e.r + .7 * e.m) * calm * (1 - .55 * rain) * (e.au + .55 * e.su), 1); S('meadow', (e.au + .6 * e.su) * e.dry * calm * (e.day + .45 * e.mor + .1 * e.eve) * .052 * (e.v + .6 * e.r + .5 * e.m + .1 * e.f), 1); S('cicada', e.au * e.dry * calm * (e.day + .25 * e.eve) * .034 * (1 - .9 * e.nig) * (e.f + .25 * e.r + .2 * e.m), 1);
+    S('maemi', e.su * e.dry * calm * (e.day + .75 * e.mor + .15 * e.eve) * .046 * (1 - e.nig) * (e.f + .75 * e.m + .5 * e.r + .35 * e.v), 1); S('malmae', e.su * e.dry * calm * (e.day + .1 * e.mor + .25 * e.eve) * .024 * (1 - e.nig) * (.6 * e.f + e.m + .5 * e.r + .3 * e.v), 1.5);
     S('frogs', (e.sp + .8 * e.su) * (.9 * e.eve + .10 * e.mor + .04 * e.day + .45 * rain * (1 - .6 * e.eve)) * .085 * (e.v + .5 * e.r + .45 * e.m + .06 * e.f), 1.2);
     S('tractor', (1 - .9 * e.wi) * e.dry * (e.day + .7 * e.mor) * (.055 * e.v + .02 * e.m) * clamp(Math.sin(t * .085) * 2.2 - .3), 2); this.revG.gain.setTargetAtTime(.22 + .45 * e.f, t, .8);
     if (t > this.nextEv) { const ev = pick(e, t, this.last); if (ev) this.shot(ev, t + .05); this.nextEv = t + 6 + Math.random() * 10; /* 한 번 울면 한동안 조용하다 */ }

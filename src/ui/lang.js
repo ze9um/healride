@@ -13,7 +13,7 @@ const EN = {
   // 달리는 화면
   '자전거 주행 화면': 'Bike ride view', '거리': 'Distance', '경사': 'Slope', '음량': 'Volume', '전체 화면': 'Full screen', '왼쪽': 'Left', '오른쪽': 'Right',
   '자동 운전 켜짐': 'Auto', '자동 운전 꺼짐': 'Auto off', '1인칭': '1st', '3인칭': '3rd', '소리': 'Sound', '소리 꺼짐': 'Muted', '여성': 'Woman', '남성': 'Man',
-  '아침': 'Morning', '오후': 'Day', '노을': 'Sunset', '봄': 'Spring', '여름': 'Summer', '가을': 'Autumn', '겨울': 'Winter', '맑음': 'Clear', '흐림': 'Cloudy', '바람': 'Wind', '비': 'Rain', '눈': 'Snow',
+  '아침': 'Morning', '오후': 'Day', '노을': 'Sunset', '저녁': 'Dusk', '밤': 'Night', '봄': 'Spring', '여름': 'Summer', '가을': 'Autumn', '겨울': 'Winter', '맑음': 'Clear', '흐림': 'Cloudy', '바람': 'Wind', '비': 'Rain', '눈': 'Snow',
   '자동 운전 켜기/끄기 (A)': 'Autopilot on/off (A)', '라이더 바꾸기 (G)': 'Change rider (G)', '시점 전환 (C)': 'Change view (C)', '시간대 전환 (T)': 'Change time of day (T)', '계절 바꾸기 (E)': 'Change season (E)', '날씨 바꾸기 (R)': 'Change weather (R)', '음소거 (M)': 'Mute (M)', '전체 화면 (F)': 'Full screen (F)',
   '지금 오른쪽으로': 'turn right now', '들어갑니다. 다시 누르면 취소': 'Taking it. Tap again to cancel', '들어갑니다. ← 키로 취소': 'Taking it. Press ← to cancel', '여기를 누르면 들어가요': 'Tap here to take it', '→ 키를 누르면 들어가요': 'Press → to take it',
   '실제 빗길은 미끄러워 위험해요. 속도를 줄이고 브레이크는 미리 잡으세요': 'Real wet roads are slippery and dangerous. Slow down and brake early', '실제 눈길과 빙판길은 매우 위험해요. 이런 날에는 자전거를 쉬게 해 주세요': 'Real snow and ice are very dangerous. Let your bike rest on days like this',
