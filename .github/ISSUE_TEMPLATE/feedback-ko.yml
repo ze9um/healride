@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        달려 주셔서 고맙습니다. 별표가 있는 두 칸만 채우셔도 됩니다.
+        힐라이드를 즐겨 주셔서 고맙습니다. 제목은 그대로 두고, 별표가 있는 칸만 채우셔도 됩니다.
         
         쓰신 글은 누구나 볼 수 있습니다. 이름이나 연락처 같은 개인 정보는 적지 마세요.
   - type: dropdown
@@ -17,7 +17,7 @@ body:
         - 풍경이나 움직임이 어색해요
         - 느리거나 끊겨요
         - 이런 게 있으면 좋겠어요
-        - 달려 본 소감
+        - 즐겨 본 소감
     validations:
       required: true
   - type: textarea
