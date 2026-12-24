@@ -101,7 +101,7 @@ export class UiamProps extends Props {
   kerb() {
     const gap = (s) => { const g = gapR(s); return g < 4.2 && !onBridge(s, 5) && !inGallery(s) && !this.open(s) ? g - HALF : false; }, on = (s) => { const g = gap(s); return g === false ? false : HALF + Math.min(g, .55); };
     this.sweep([[[[0, .40], [.07, .46], [.07, .52], [.01, .58], [.07, .64], [.07, .70], [0, .76]], SILV]], on, this.railMat, .04); const P = [], R = [], f = this.f; for (let s = 6; s < LENGTH; s += 4) { const o = on(s); if (o === false) continue; point(s, o, f); P.push(new THREE.Matrix4().makeTranslation(f.x, f.y + .36, f.z)); if (s % 12 === 6) R.push(new THREE.Matrix4().makeTranslation(f.x, f.y + .86, f.z)); }
-    this.inst(new THREE.CylinderGeometry(.055, .055, .86, 8), this.lamp('#a7acac'), P, 60, 260); this.inst(new THREE.BoxGeometry(.09, .1, .09), this.lamp('#d9a21c'), R, 60, 160);
+    this.inst(new THREE.CylinderGeometry(.055, .055, .86, 8), hook(new THREE.MeshLambertMaterial({ color: '#a7acac', emissive: '#a7acac', emissiveIntensity: .02 }), null, 'gpost'), P, 60, 260); this.inst(new THREE.BoxGeometry(.09, .1, .09), this.lamp('#d9a21c'), R, 60, 160);
   }
   /* 물 위를 지나는 데크와 신연교 */
   decks() {

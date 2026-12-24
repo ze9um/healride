@@ -45,7 +45,7 @@ const LIT_GLSL = /* glsl */`
 #if defined(LAMBERT) || defined(STANDARD)
  if(uNt > .01){ vec3 nr = vAtm*mat3(viewMatrix), nn = normal*mat3(viewMatrix), nL = vec3(0.);
   for(int i=0;i<4;i++){ vec3 d = uLp[i].xyz - nr; float q = dot(d,d), l = inversesqrt(q+.01), f = max(1.-q/900., 0.); nL += vec3(1.,.67,.36)*uLp[i].w*f*f*max(dot(nn,d)*l*.8+.2, 0.)*smoothstep(-.05,.65,d.y*l)*62./(q+20.); }
-  vec3 h = nr - uHl.xyz; float z = dot(h,uHd); if(z > .2){ float c = length(h-uHd*z)/z, b = smoothstep(.40,.04,c)*.55 + smoothstep(.17,.0,c)*.9; b *= max(dot(nn,-h)/length(h)*.8+.2, 0.)*6.5/(1.+z*z*.010)*smoothstep(75.,30.,z); b = b*2.4/(2.4+b);
+  vec3 h = nr - uHl.xyz; float z = dot(h,uHd); if(z > .2){ float c = length(h-uHd*z)/z, b = smoothstep(.40,.04,c)*.55 + smoothstep(.17,.0,c)*.9; b *= max(dot(nn,-h)/length(h)*.35+.2, 0.)*7./(1.+z*z*.010)*smoothstep(75.,30.,z); b /= pow(1.+b*b*b*5.6, .3333);
   #ifdef RETRO
    b *= RETRO;
   #endif
