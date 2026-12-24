@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { addIndex, useLods } from '../render/lod.js';
 import { PHONE } from '../core/phone.js';
-import { ditches, DITCH, STOPS, stopAt, halfAt, canon, underRail, branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, streams, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
+import { COURSE, ditches, DITCH, STOPS, stopAt, halfAt, canon, underRail, branches, nearBranch, nearMain, surface, curvature, N, STEP, LENGTH, frame, PX, PZ, PY, bridgeAt, bridges, stripDrop, sectionWeights, river, streams, RIVER_W, nearRiver, height, mask, onBridge } from './route.js';
 import { hook, U, SKY_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { S } from './season.js';
@@ -28,27 +28,28 @@ export function roadMaterial(fork) { // fork: 갈림목 조각만 겹친 면을 
         vec3 nt = texture2D(tN, p*.0031).rgb, nz = texture2D(tN, p*.021).rgb, nl = texture2D(tN, p*.0037+.3).rgb; vec3 mk = texture2D(tK, uv/12.).rgb, mk2 = texture2D(tK, uv/41.+.37).rgb;
         vec3 as = texture2D(tA, uv*.5).rgb; float av = dot(as, vec3(.333)); as = mix(as, vec3(.118), smoothstep(12.,70.,dist)*.5);
         as *= .90 + .2*mk2.b + .04*nl.r; as *= vec3(1.02,1.,.97);
-        float wt = exp(-pow((mod(al,3.2)-.85)/.3,2.)) + exp(-pow((mod(al,3.2)-2.4)/.3,2.)); if(vR.z > 2.5) { wt = 0.; as = mix(as, vec3(dot(as,vec3(.333)))*vec3(1.22,.86,.74)*1.12, .75); } as *= 1. - .13*wt*(.6+.6*mk.b); // 바퀴 자국
+        float wt = exp(-pow((mod(al,3.2)-.85)/.3,2.)) + exp(-pow((mod(al,3.2)-2.4)/.3,2.)); if(vR.z > 2.5) { wt = 0.; if(vR.z < 3.5) as = ${COURSE === 'uiam' ? 'as*1.04' : 'mix(as, vec3(dot(as,vec3(.333)))*vec3(1.22,.86,.74)*1.12, .75)'}; } as *= 1. - .13*wt*(.6+.6*mk.b); // 바퀴 자국
         as *= 1. - .09*mk.g*mk2.g; as *= 1. - .1*exp(-pow((al-1.62)/.35,2.))*mk2.g;
         // 덧씌우기 보수 자국
         float seg = floor(s/53.), h = fract(sin(seg*12.99)*43758.5); float pc = step(.62,h); vec2 pq = vec2(l - (h>.8?1.7:-1.75), s - (seg+.5)*53. - (h-.8)*60.); vec2 hs = vec2(1.25, 2.+h*5.); float inb = pc*smoothstep(.03,.0,max(abs(pq.x)-hs.x, abs(pq.y)-hs.y)); float edgeb = pc*smoothstep(.022,.006,abs(max(abs(pq.x)-hs.x, abs(pq.y)-hs.y)));
         as = mix(as, as*vec3(.80,.80,.82), inb*.9); as *= 1.-.42*edgeb;
-        float crack = max(mk.r*(1.-inb), texture2D(tK, uv/12.*.53+.21).r*.5)*smoothstep(90.,20.,dist); as = mix(as, vec3(.028), crack*.8); // 균열
+        if(vR.z > 3.5){ /* 물가 데크: 붉은 갈색 도막 포장. 2 m마다 이음매가 있고 바퀴가 지나는 곳이 바랜다 */ float pj = abs(mod(s, 2.)-1.); vec3 wd = mix(vec3(.150,.082,.062), vec3(.185,.112,.088), nz.r)*(.86+.28*mk2.b); wd = mix(wd, wd*1.22+.012, exp(-pow((al-.95)/.45,2.))*.5); if(vR.z > 4.5){ /* 가로 널판 */ float pf = smoothstep(34.,10.,dist), id = floor(s/.146), gp = abs(fract(s/.146)-.5); wd = mix(vec3(.112,.072,.052), vec3(.165,.105,.076), mix(.5, texture2D(tN, vec2(id*.137,.31)).r, .35+.65*pf))*(.86+.28*mk2.b)*(1.-.62*pf*smoothstep(.43,.48,gp)); pj = 0.; } as = wd*mix(.62, 1., smoothstep(.985,.965,pj))*(.93+.14*texture2D(tN,p*1.9).r); inb = 1.; edgeb = 0.; mk.r = 0.; }
+        float crack = vR.z > 3.5 ? 0. : max(mk.r*(1.-inb), texture2D(tK, uv/12.*.53+.21).r*.5)*smoothstep(90.,20.,dist); as = mix(as, vec3(.028), crack*.8); // 균열
         // 차선: 황색 중앙선, 백색 길가장자리선. 마모와 골재가 비친다
         float wear = smoothstep(.12,.5, mk.b*.7 + av*.9 - crack*.5 + .12) * (.74+.26*mk2.b);
         float ce = vR.z, y; bool bk = ce > 2.5; if(bk) ce = 0.; float dbl = band(al, .13, .06), one = band(l, 0., .075), dash = one*smoothstep(-.02,.02, 2.5-abs(mod(s,8.)-4.)*1.-.0); y = ce < .5 ? dash : ce < 1.5 ? one : dbl;
-        float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
-        as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, whi*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
+        float w = band(al, 3.12, .075); if(l > 0.) w *= mix(1., step(1.6, mod(s,3.2)), mth); float blu = ${COURSE === 'uiam' ? '' : '0.*'}1. > .5 && vR.z > 2.85 && vR.z < 4.15 && (l > 0. || vR.z > 3.5) ? 1. : 0.; vec3 yel = vec3(.62,.36,.045), whi = vec3(.60,.59,.56); 
+        as = mix(as, yel*(.72+av*1.1), y*wear*.94); as = mix(as, mix(whi, vec3(.035,.20,.46), blu)*(.72+av*1.1), w*wear*.92); gRo = mix(.9, .62, max(y,w)*wear); gRo -= .1*wt;
         // 길가 흙·풀 침범
         float cw = min(vR.w, 1.), dz = max(vR.w-1., 0.); float ae = min(al, mix(9., oj, mth)); float ed = 0., vg = 0.; vec3 col = as;
         if(ae > 2.75){ // 길섶 재질은 길섶에서만 읽는다. 화면을 가장 넓게 덮는 아스팔트가 가벼워진다
-        ed = ae + (nz.r-.5)*.55 + (texture2D(tN,p*.13).g-.5)*.3; vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.35,1.2,1.); as = mix(as, soil*.62, smoothstep(3.25,3.6,ed)*.55*(1.-cw)); vg = smoothstep(3.56,3.66, ae + (nz.g-.5)*.22); col = as;
+        ed = ae + (nz.r-.5)*.55 + (texture2D(tN,p*.13).g-.5)*.3; vec3 soil = texture2D(tS, p*.33).rgb*vec3(1.35,1.2,1.); as = mix(as, soil*.62, smoothstep(3.25,3.6,ed)*.55*(1.-cw)); vg = smoothstep(3.56,3.66, ae + (nz.g-.5)*.22*(1.-cw)); col = as;
         if(vg > 0.){ vec3 gv = mix(texture2D(tV, p*1.7).rgb, vec3(.17,.155,.13), .55);
         vec3 g1 = texture2D(tG, p*.37).rgb, g2 = texture2D(tD, p*.29+.3).rgb; vec3 gr = mix(g1*vec3(1.35,1.12,.9), g2*vec3(1.75,1.55,1.05), smoothstep(.36,.62, nz.r*.6+nt.g*.4)); vec3 g3 = texture2D(tG, p*.043).rgb; gr = mix(gr, gr*(.55+g3*2.4), .45); gr *= .78+.5*nt.r; gr = mix(gr, dot(gr, vec3(.42))*uTg.rgb, uTg.w);
         vec3 verge = mix(mix(soil*vec3(1.1,1.12,1.1), gv, .6), gr, smoothstep(3.95,4.75,ed));
         vec3 conc = vec3(.36,.35,.325)*(.75+.5*nz.r)*(.85+.3*mk2.b); // 다리 상판 연석, 배수로
         if(al > 4.3 && al < 5.05){ float mo = abs(mod(s, 2.)-1.); conc *= mix(.62, 1., smoothstep(.0,.022, mo)*.8+.2); conc = mix(conc, conc*vec3(.74,.78,.66), smoothstep(.45,.7, nz.g)*.8); conc *= 1.-.55*dz; conc = mix(conc, soil*.34, smoothstep(.35,.75, dz + (nz.r-.5)*.9)*.85); } // 이음매, 이끼, 바닥에 쌓인 흙
-        verge = mix(verge, conc, cw); col = mix(as, verge, vg); } }
+        verge = mix(verge, conc, cw); col = mix(as, verge, vg); if(vR.z > 3.5 && cw > .5 && al < 4.31){ col = as; vg = 0.; } } }
         gN = vec3(0.,0.,1.); if(dist < 45.){ gN = texture2D(tAn, uv*.5).rgb*2.-1.; gN.xy *= .75*(1.-vg)*smoothstep(45.,8.,dist); } gRo = mix(gRo, 1., vg);
         // 젖은 노면: 바퀴 자국과 낮은 곳에 물이 고인다
         gPud = 0.; if(uWet > .01){ float low = texture2D(tN, uv*vec2(.11,.05)+.13).r*.6 + texture2D(tN, uv*vec2(.31,.17)).g*.4; float pd = smoothstep(.50,.64, low + .10*wt)*(1.-vg); gPud = uWet*mix(.38, 1., pd)*(1.-vg); col *= mix(1., mix(.62,.50,pd), uWet*(1.-vg*.45)); gN.xy *= 1.-.85*pd*uWet; float rk = uRain*(1.-smoothstep(9.,20.,dist)); if(rk > .01) gN.xy += ripple(p)*rk*.16*(.35+pd); }

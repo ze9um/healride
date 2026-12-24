@@ -1,8 +1,8 @@
 // 절차적 나무: 근거리 메시(2단계) + 원거리 임포스터(알베도/노멀 아틀라스)
 import * as THREE from 'three';
 import { PHONE } from '../core/phone.js';
-import { height, mask, ground, WORLD, LENGTH, point, halfAt, branches, nearMain, sectionWeights, onBridge, nearRoad, nearRiver } from './route.js';
-import { hook, U, SKY_GLSL, WIND_GLSL } from '../render/atmosphere.js';
+import { height, mask, ground, WORLD, LENGTH, point, halfAt, branches, nearMain, sectionWeights, onBridge, nearRoad, nearRiver, AVENUES } from './route.js';
+import { fogged, hook, U, SKY_GLSL, WIND_GLSL } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { addIndex, addLevel, useLods } from '../render/lod.js';
 import { SEASONS, treeTone, makeSeasonLeaves } from './season.js';
@@ -176,7 +176,7 @@ export class Forest {
   addFeature(x, z, sp, scale, rot, tint, kind) { const k = Math.floor(x / this.CS) + ',' + Math.floor(z / this.CS); (this.features.get(k) || this.features.set(k, []).get(k)).push([x, ground(x, z), z, sp, scale, rot, tint, kind]); }
   /* 도로 옆 나무: 숲 터널, 마을 단풍/은행나무 */
   plantRoadside(clear) {
-    const r = rng(77), w = [0, 0, 0, 0], S = SPECIES; this.clear = clear; this.hedge(clear); this.sidePaths(clear);
+    const r = rng(77), w = [0, 0, 0, 0], S = SPECIES; this.clear = clear; this.avenues(clear); this.hedge(clear); this.sidePaths(clear);
     for (const side of [-1, 1]) for (let s = 0; s < LENGTH; s += 1.9) {
       sectionWeights(s, w); if (onBridge(s, 10)) { r(); continue; } const u = r();
       if (w[0] > .45) { if (u > .74) continue; const lat = side * (6.5 + r() * 4.6), p = point(s + r(), lat); if (clear(p.x, p.z, 2.2)) continue; const pick = r(); // 터널: 도로 위로 수관이 겹친다
@@ -196,6 +196,7 @@ export class Forest {
     }
   }
   /* 길가 떨기나무 줄: 봄에는 개나리, 다른 계절에는 푸른 덤불 */
+  avenues(clear) { const r = rng(415); for (const [a, b, lat, sp, gap, k] of AVENUES) for (let s = a; s < b; s += gap * (.85 + r() * .3)) { const p = point(s, lat + (r() - .5) * .5), q = r(), t = r(); if (q > .93 || onBridge(s, 8) || clear(p.x, p.z, .6)) continue; this.addFeature(p.x, p.z, SPECIES[sp], k * (.86 + q * .3), t * 6.28); } }
   hedge(clear) { const r = rng(911), w = [0, 0, 0, 0]; for (const side of [-1, 1]) for (let s = 0; s < LENGTH; s += 1.25) { sectionWeights(s, w); const q = snoise(s * .011 + side * 40, 8), k = r(), jl = r(), sz = r(), rot = r() * 6.28; if (q < .28 || w[0] > .5 || (w[1] > .6 && q < .5) || k > .8 || onBridge(s, 12)) continue; const p = point(s, side * (7.6 + jl * 1.3)); if (clear(p.x, p.z, 1.3)) continue; const v = nearRiver(p.x, p.z, {}); if (v && Math.abs(v.d) < 15) continue; this.addFeature(p.x, p.z, SPECIES.shrub, .62 + sz * .32, rot, null, 2); } }
   chunk(cx, cz) {
     const key = cx + ',' + cz; let c = this.chunks.get(key); if (c) return c;
@@ -208,7 +209,7 @@ export class Forest {
       if (h3 > .93 || (this.clear && this.clear(x, z, 4))) continue; const zone = snoise(x * .0045, z * .0045) * .5 + .5 + (h2 - .5) * .35, h4 = (h3 * 57.3) % 1; let sp;
       if (zone > .62) sp = h4 < .82 ? S.redpine : S.oak; else if (zone < .24) sp = h4 < .75 ? S.larch : S.oak; else sp = h4 < .44 ? S.oak : h4 < .68 ? S.zelkova : h4 < .86 ? S.redpine : h4 < .93 ? S.maple : S.ginkgo;
       if (sp === S.ginkgo && h1 < .7) sp = S.oak; if (h4 > .4 && fo < .8) sp = S.sapling; add(x, y, z, sp, .72 + .5 * h2, h1 * 6.28);
-      if (mask.road < 45 && h2 > .35) { const x2 = x + 3 * (h2 - .5) + 1.5, z2 = z + 2.6; if (!(this.clear && this.clear(x2, z2, 2))) { const y2 = height(x2, z2); if (mask.road > 7.5 && mask.gravel < .1 && mask.paddy < .1) add(x2, y2 + .1, z2, S.shrub, .7 + h3 * .8, h2 * 9); } }
+      if (mask.road < 45 && h2 > .35) { const x2 = x + 3 * (h2 - .5) + 1.5, z2 = z + 2.6; if (!(this.clear && this.clear(x2, z2, 2))) { const y2 = height(x2, z2); if (Math.abs(y2 - y) < 2.2 && mask.road > 7.5 && mask.gravel < .1 && mask.paddy < .1) /* 가파른 비탈에서는 떨기나무가 떠 보인다 */ add(x2, y2 + .1, z2, S.shrub, .7 + h3 * .8, h2 * 9); } }
     }
     for (const [x, y, z, sp, sc, rot, tint, kind] of this.features.get(key) || []) add(x, y, z, sp, sc, rot, tint, kind);
     c = { a: new Float32Array(a), b: new Float32Array(b), n: a.length / 4, list, top: y1 + 24, sphere: new THREE.Sphere(new THREE.Vector3((cx + .5) * CS, (y0 + y1) / 2 + 7, (cz + .5) * CS), CS * .78 + (y1 - y0) / 2 + 9), cx: (cx + .5) * CS, cz: (cz + .5) * CS }; this.paint(c); this.chunks.set(key, c); return c;
@@ -216,7 +217,7 @@ export class Forest {
   prewarm(x, z, budgetMs = 1e9) { // 카메라 주변 청크를 가까운 순서로 생성
     const CS = this.CS, R = Math.ceil(FARD / CS), cx = Math.floor(x / CS), cz = Math.floor(z / CS); if (!this.order) { this.order = []; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = Math.hypot(i, j) * CS; if (d < FARD + CS * .5) this.order.push([i, j, d]); } this.order.sort((p, q) => p[2] - q[2]); }
     const at = cx * 65536 + cz; if (this.warm === at) return true;
-    const t0 = performance.now(); for (const [i, j] of this.order) { if (this.chunks.has((cx + i) + ',' + (cz + j))) continue; this.chunk(cx + i, cz + j); if (performance.now() - t0 > budgetMs) return false; } this.warm = at; return true;
+    const t0 = performance.now(); for (const [i, j] of this.order) { if (this.chunks.has((cx + i) + ',' + (cz + j))) continue; this.chunk(cx + i, cz + j); if (performance.now() - t0 > budgetMs) return false; } this.warm = at; if (WORLD > 8000) for (const [k, c] of this.chunks) if (Math.hypot(c.cx - x, c.cz - z) > FARD + 320) this.chunks.delete(k); /* 넓은 코스에서는 지나간 숲을 버린다. 같은 씨앗으로 다시 만들어진다 */ return true;
   }
   update(cam, frustum, sun) {
     const p = cam.position, d = cam.getWorldDirection(this.tmpV); if (!this.prewarm(p.x, p.z, 1.6)) this.last.x = 1e9; if (this.last.distanceToSquared(p) < 1.4 && this.lastDir.dot(d) > .9994) return; this.last.copy(p); this.lastDir.copy(d);
@@ -224,7 +225,7 @@ export class Forest {
     for (const [i, j, dist] of this.order) {
       const c = this.chunks.get((cx + i) + ',' + (cz + j)); if (!c || !c.n) continue; const dd = Math.hypot(c.cx - p.x, c.cz - p.z);
       if (dd - CS * .72 < NEARS) for (const t of c.list) { const dx = t.x - p.x, dz = t.z - p.z, q = dx * dx + dz * dz + (t.y - p.y) ** 2; if (q > NEARS * NEARS) continue; const fwd = dx * d.x + dz * d.z; if (fwd < -26 || (fwd < -9 && dx * sun.x + dz * sun.z < 0)) continue; const cy = t.y + 6, inS = Math.abs(E[0] * t.x + E[1] * cy + E[2] * t.z - S0.y) < S0.x + 11 && Math.abs(E[4] * t.x + E[5] * cy + E[6] * t.z - S0.z) < S0.x + 11; sp.center.set(t.x, cy, t.z); if (inS) { const S = this.types[t.sp].S; if (S.n < S.max) t.m.toArray(S.bark.instanceMatrix.array, S.n++ * 16); } if (q > NEAR * NEAR || !frustum.intersectsSphere(sp)) continue; for (let l = 0; l < 2; l++) { if (l ? q < (NEAR0 - L0) ** 2 : q > (NEAR0 + L0) ** 2) continue; const L = this.types[t.sp].lods[l]; if (L.n >= L.max) continue; const M = L.bark.instanceMatrix.array, ta = L.leaf.geometry.attributes.aTint.array; t.m.toArray(M, L.n * 16); const k = L.n * 4; ta[k] = t.t[0]; ta[k + 1] = t.t[1]; ta[k + 2] = t.t[2]; L.n++; } }
-      if (dd + CS * .72 < NEAR - FADE || !frustum.intersectsSphere(c.sphere) || n + c.n > this.max || this.hz?.hides(c.cx, c.cz, CS * .72 + 4, c.top)) continue; this.ia.array.set(c.a, n * 4); this.ib.array.set(c.b, n * 4); n += c.n;
+      if (dd + CS * .72 < NEAR - FADE || !frustum.intersectsSphere(c.sphere) || n + c.n > this.max || fogged(p.y, c.top, dd - CS * .72) || this.hz?.hides(c.cx, c.cz, CS * .72 + 4, c.top)) continue; this.ia.array.set(c.a, n * 4); this.ib.array.set(c.b, n * 4); n += c.n;
     }
     this.imp.geometry.instanceCount = n; for (const at of [this.ia, this.ib]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * 4); at.needsUpdate = true; }
     for (const { S } of this.types) { const a = S.bark.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, S.n * 16); a.needsUpdate = true; S.bark.visible = S.leaf.visible = S.n > 0; }

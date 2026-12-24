@@ -1,7 +1,8 @@
 // 외부 파일 없이 합성하는 소리. 모든 층은 setTargetAtTime으로 부드럽게 이어진다
+import { pick as picked } from '../core/pick.js';
 import { clamp } from '../core/noise.js';
-import VOICES from './voices.js';
-const RATE = { bell: 22050, thunder: 22050, loopTractor: 22050, dove: 22050, dog: 22050, crow: 22050, geese: 22050, cuckoo: 22050, scops: 22050, mengkong: 22050, duck: 22050, owl: 16000, woodpecker: 22050, loopFrogs: 22050, loopTrain: 22050, loopStream: 22050, horn: 22050, pedal: 22050, inhale: 22050, exhale: 22050, hyu: 22050, flutter: 22050, meow: 22050, rustle: 22050 }, seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
+import { listen } from './bank.js';
+
 /** 한 번씩 들리는 소리: [이름, 세기, 다시 들리기까지 최소 초, 나올 확률 가중치(e)].
  *  계절 sp/su/au/wi · snow 눈 내림 · e: f 숲, v 들녘, r 강변, m 마을(0~1) · mor/day/eve 시간대 · rain 비, dry 비 안 옴, wind 바람 */
 export const EVENTS = [
@@ -36,11 +37,11 @@ export const EVENTS = [
 export function pick(e, t, last, rnd = Math.random) { let sum = 0; const W = EVENTS.map(([n, , gap, w]) => { const x = t - (last[n] ?? -1e9) < gap * 1.8 ? 0 : Math.max(0, w(e)); sum += x; return x; }); if (rnd() > sum / (sum + .35)) return null; let k = rnd() * sum; for (let i = 0; i < W.length; i++) if (W[i] && (k -= W[i]) <= 0) return EVENTS[i]; return null; }
 export const scene = (w, timeKey, rain, wind, sea = 'autumn', snow = 0, grey = 0) => ({ sp: +(sea === 'spring'), su: +(sea === 'summer'), au: +(sea === 'autumn'), wi: +(sea === 'winter'), snow, f: w[0], v: w[1], r: w[2], m: w[3], mor: +(timeKey === 'morning'), day: +(timeKey === 'day'), eve: +(timeKey === 'sunset'), rain, dry: (1 - rain) * (1 - .55 * snow) * (1 - .25 * grey), wind: clamp((wind - 1) / 1.3) * (1 - rain) });
 export class Sound {
-  constructor() { this.vol = .5; this.muted = false; this.ready = false; this.levels = {}; this.pcm = {}; this.bufs = {}; this.last = {}; this.log = []; this.nextEv = 0; this.wait = Object.keys(VOICES).flatMap((k) => k.startsWith('loop') ? [[k, 0]] : [[k, 0], [k, 1]]).sort((a, b) => a[1] - b[1]); }
-  /** 출발 화면이 떠 있는 동안 소리를 하나씩 만들어 둔다 */
-  prepare() { const step = () => { const j = this.wait.shift(); if (!j) return; const [k, n] = j, sr = RATE[k] || 32000, d = VOICES[k](sr, seeded(1234 + n * 777 + k.length * 91)); (this.pcm[k] ||= []).push([sr, d]); if (this.ready) this.hook(k); setTimeout(step, 40); }; setTimeout(step, 200); }
+  constructor() { this.vol = .5; this.muted = false; this.ready = false; this.levels = {}; this.pcm = {}; this.bufs = {}; this.last = {}; this.log = []; this.nextEv = 0; }
+  /** 만들어 둔 소리를 받아 온다. 아직 덜 된 것은 되는 대로 들어온다 */
+  prepare() { listen((k, sr, d) => { (this.pcm[k] ||= []).push([sr, d]); if (this.ready) this.hook(k); }); }
   hook(k) { for (const [sr, d] of this.pcm[k].splice(0)) { const b = this.ctx.createBuffer(1, d.length, sr); b.copyToChannel(d, 0); (this.bufs[k] ||= []).push(b); if (k.startsWith('loop')) { const L = this.L, out = L[{ loopNight: 'night', loopMeadow: 'meadow', loopCicada: 'cicada', loopDrops: 'drops', loopTractor: 'tractor', loopFrogs: 'frogs', loopMaemi: 'maemi', loopMalmae: 'malmae', loopTrain: 'train', loopLeaves: 'twigs', loopStream: 'stream' }[k]]; for (const [rate, pan] of k === 'loopTractor' ? [[1, .6]] : k === 'loopTrain' ? [[1, 0]] : [[1, -.65], [.94, .65]]) { const p = this.ctx.createStereoPanner(); p.pan.value = pan; this.chain(this.loop(b, rate), p, out); } } } }
-  async start() { if (this.ready) { if (this.ctx.state !== 'running') await this.ctx.resume(); return; } const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.ready = true; this.build(c); if (c.state !== 'running') await c.resume().catch(() => {}); }
+  async start() { if (this.ready) { if (this.ctx.state !== 'running') await this.ctx.resume(); return; } const c = this.ctx = picked.ctx || new (window.AudioContext || window.webkitAudioContext)(); this.ready = true; this.build(c); if (c.state !== 'running') await c.resume().catch(() => {}); }
   noise(c, sec, kind) { const n = (c.sampleRate * sec) | 0, b = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let l = 0, p0 = 0, p1 = 0, p2 = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (kind === 'brown') { l = (l + .02 * w) / 1.02; d[i] = l * 3.5; } else if (kind === 'pink') { p0 = .99765 * p0 + w * .099; p1 = .963 * p1 + w * .2965; p2 = .57 * p2 + w * 1.0527; d[i] = (p0 + p1 + p2 + w * .1848) * .16; } else d[i] = w; } const f = Math.min(4000, n >> 3); for (let i = 0; i < f; i++) { const t = i / f; d[i] = d[i] * Math.sqrt(t) + d[n - f + i] * Math.sqrt(1 - t); } } b.usable = (n - Math.min(4000, n >> 3)) / c.sampleRate; return b; }
   loop(buf, rate = 1) { const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.loopEnd = buf.usable || buf.duration; s.playbackRate.value = rate; s.start(0, Math.random() * buf.duration * .8); return s; }
   filt(type, f, q = .7) { const b = this.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; }

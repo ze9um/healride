@@ -2,6 +2,20 @@
 
 버전 규칙: 기능이나 코스가 늘면 가운데 숫자를(0.5 → 0.6), 고치거나 다듬기만 하면 끝 숫자를(0.5.0 → 0.5.1) 올립니다.
 
+## 0.7.0 (2026-12-24)
+
+- 춘천 의암호 코스가 생겼습니다. 실제 자전거길을 옮긴 한 바퀴 27 km입니다. 시작 화면에서 고르세요
+- 시작 화면이 바로 뜨고, 고른 코스만 불러옵니다
+- 휴대폰이 뜨거워졌을 때 화면이 심하게 느려지던 문제를 고쳤습니다
+- 메모리를 덜 씁니다
+
+English:
+
+- New course: Uiam Lake in Chuncheon, a 27 km lap based on the real bike path. Choose it on the start screen
+- The start screen appears right away, and only the course you choose is loaded
+- Fixed heavy slowdowns when a phone gets hot
+- Uses less memory
+
 ## 0.6.1 (2026-12-23)
 
 - `I` `J` `K` `L` 키로도 둘러볼 수 있습니다

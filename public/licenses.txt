@@ -4,6 +4,8 @@
 - ez-tree 잎·껍질·흙·마른풀 텍스처 (MIT). 껍질 원본은 Poly Haven, TextureCan
 - ambientCG Grass001, Rock020 (CC0)
 - AWS Terrain Tiles 표고 (SRTM 등 공개 자료)
+- 의암호 코스의 길, 건물, 물가, 땅 종류: © OpenStreetMap contributors, Overture Maps Foundation (ODbL 1.0, https://www.openstreetmap.org/copyright). 가공한 자료는 src/world/uiam.json과 public/uiam/에 있으며 같은 ODbL 1.0을 따릅니다
+- 의암호 코스의 지붕 색: Copernicus Sentinel-2 자료를 가공 (contains modified Copernicus Sentinel data)
 - Pretendard, 제목 로고의 나눔명조와 Quicksand (SIL Open Font License 1.1, https://openfontlicense.org)
 
 ===== three =====

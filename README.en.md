@@ -4,7 +4,7 @@
 
 A browser game about riding a bicycle along Korean country roads. Nothing to install, no sign-up: [open the link](https://ze9um.github.io/healride/) and ride. The game speaks English and Korean.
 
-There are no scores and no rankings. You pass through a forest, climb a winding road, come out among the fields, then follow the river to a village. One lap is 10 km, about 20 minutes on autopilot. Turn autopilot on if you only want the scenery, or pedal yourself if you feel like riding.
+There are no scores and no rankings. You pass through a forest, climb a winding road, come out among the fields, then follow the river to a village. There are two courses: the country road, 10 km a lap and about 20 minutes on autopilot, and Uiam Lake in Chuncheon, 27 km a lap and about 55 minutes. Turn autopilot on if you only want the scenery, or pedal yourself if you feel like riding.
 
 It was made so that, on days when you can't get out on a bike, you can still feel a little of what riding through the countryside is like.
 
@@ -32,7 +32,7 @@ No code or assets from these works were used.
 
 Made by [ze9um](https://github.com/ze9um) (say "jigeum", Korean for "now") together with Claude Code, using Vite, Three.js (WebGL 2) and the Web Audio API.
 
-The distant mountains come from real elevation data for Gurye, South Jeolla Province. Birdsong and wind are synthesized in code, with no recordings. The code is under the [MIT License](LICENSE). Third-party assets keep their own licenses, listed in [licenses.txt](public/licenses.txt).
+The mountains around the country road come from real elevation data for Gurye, South Jeolla Province. Birdsong and wind are synthesized in code, with no recordings. The roads, buildings and shoreline of the Uiam Lake course are made from map data by [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (via Overture Maps, ODbL), and the roof colors from Copernicus Sentinel-2 satellite images. The code is under the [MIT License](LICENSE). Third-party assets keep their own licenses, listed in [licenses.txt](public/licenses.txt).
 
 ## Run it
 
@@ -76,11 +76,21 @@ You can ride in stereo 3D with glasses that take a side-by-side picture (3840×1
 
 Use `[` `]` to adjust depth, and `X` if near and far look reversed. If you feel dizzy, take the glasses off and rest.
 
-## Course
+## Courses
+
+Choose one on the start screen.
+
+### Country road
 
 A 10 km figure-eight loop that crosses over itself in the middle. There are three side roads (Yetgogae-gil, an old mountain pass, 1.7 km; the Riverside Bike Path, 2.0 km; Garosu-gil, a tree-lined road, 1.8 km) and two return roads that change your direction. The eastern one sends you around the course backwards, and the western one turns you back.
 
 When you ride yourself, keep right at a fork to take it. Autopilot rides the main loop on the first lap and the three side roads on the next, then takes a return road. Press `→` or tap the notice at the top before a fork to take it, and press `←` to cancel.
+
+### Uiam Lake, Chuncheon
+
+A 27 km course based on the real bike path around Uiam Lake. It starts in Hyeonam-ri and passes Uiam Dam, the Skywalk, Gongjicheon stream, the Soyang River Maiden statue, Soyang 2 Bridge, Sinmae Bridge and the Animation Museum before coming back. There are no forks.
+
+Roads and buildings are placed from map data, and the road surface and railings follow riding videos. Walls, windows and individual trees differ from the real ones, and sharp corners are slightly eased. Please don't use it for navigation.
 
 ## Visitor statistics
 
@@ -89,7 +99,7 @@ The public game page counts visits and ride starts with [GoatCounter](https://ww
 ## Tokens used in development
 
 <!-- tokens -->
-Counted from the Claude Code session logs, subagents included (as of 2026-12-23). Updated automatically on every commit.
+Counted from the Claude Code session logs, subagents included (as of 2026-12-24). Updated automatically on every commit.
 
 | | Phase | AI responses | Output | New input | Cache reads |
 |---|---|---:|---:|---:|---:|
@@ -111,7 +121,8 @@ Counted from the Claude Code session logs, subagents included (as of 2026-12-23)
 | 16 | v0.5.6  | 6 | 0.01M | 0.18M | 1.63M |
 | 17 | v0.6.0  | 18 | 0.02M | 0.04M | 4.53M |
 | 18 | v0.6.1  | 4 | 0.01M | 0.01M | 1.12M |
-|  | **Total** | **755** | **1.50M** | **7.70M** | **191.77M** |
+| 19 | v0.7.0  | 269 | 0.37M | 3.20M | 82.85M |
+|  | **Total** | **1,024** | **1.87M** | **10.90M** | **274.62M** |
 <!-- /tokens -->
 
 Cache reads count earlier conversation and code being read again. The same content is counted on every response, so this is not the amount of new work.

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PHONE } from '../core/phone.js';
 import { addIndex, useLods } from '../render/lod.js';
-import { height, mask, field, WORLD, PAD } from './route.js';
+import { height, mask, field, WORLD, PAD, RING } from './route.js';
 import { hook, U } from '../render/atmosphere.js';
 import { T } from '../core/assets.js';
 import { S } from './season.js';
@@ -70,9 +70,11 @@ export function terrainMaterial(k = 0) {
       .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= gAO; reflectedLight.indirectDiffuse *= mix(1., gAO, .5) * mix(1., .72, smoothstep(.4,.9,vM.x));');
   }, 'terrain' + k);
 }
-function tile(x0, z0, size, cell, sink = 0) {
+const tile = (...a) => { const g = tiles(...a); let r; do r = g.next(); while (!r.done); return r.value; };
+/** 한 줄 만들 때마다 쉬어, 달리는 중에는 여러 프레임에 나눠 만든다 */
+function* tiles(x0, z0, size, cell, sink = 0) {
   const n = Math.round(size / cell), w = n + 3, H = new Float32Array(w * w), Mk = new Float32Array(w * w * 4);
-  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+  for (let j = 0; j < w; j++, yield) for (let i = 0; i < w; i++) {
     const x = x0 + (i - 1) * cell, z = z0 + (j - 1) * cell, k = j * w + i; H[k] = height(x, z);
     if (sink && mask.road < cell * 1.6) H[k] -= sink; Mk[k * 4] = mask.forest; Mk[k * 4 + 1] = mask.paddy; Mk[k * 4 + 2] = mask.gravel; Mk[k * 4 + 3] = 0;
   }
@@ -99,21 +101,21 @@ function coarse(g, n, steps) {
 export class Terrain {
   constructor() { this.group = new THREE.Group(); this.can = CAN; this.mat = terrainMaterial(); this.matN = terrainMaterial(1); this.matF = terrainMaterial(2); this.nodes = []; }
   async build(yieldFn) {
-    const S = 256, f = {}, n = WORLD / S; let done = 0;
-    const mk = (g, p) => { const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1; p.add(m); return m; };
+    const S = 256, f = {}, n = WORLD / S; let done = 0; this.mk = null; this.stream = WORLD > 8000; /* 넓은 코스: 길에서 먼 땅은 16 m로 성기게, 길가의 촘촘한 땅은 다가갈 때 만든다 */
+    const mk = (g, p) => { const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1; p.add(m); return m; }; this.mk = mk;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = i * S - WORLD / 2, z = j * S - WORLD / 2, node = { cx: x + S / 2, cz: z + S / 2, lo: mk(tile(x, z, S, 8, 1.6), this.group), hi: null };
-      let close = false; for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) close ||= Math.abs(field(x + a * 64, z + b * 64, f).d) < 150;
-      if (close) { node.hi = new THREE.Group(); this.group.add(node.hi);
+      const x = i * S - WORLD / 2, z = j * S - WORLD / 2, sp = this.stream && Math.abs(field(x + S / 2, z + S / 2, f).d) > (PHONE ? 520 : 820), c8 = sp ? 16 : 8, node = { cx: x + S / 2, cz: z + S / 2, sp, lo: mk(tile(x, z, S, c8, sp ? 3 : 1.6), this.group), hi: null };
+      let close = false; if (!sp) for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) close ||= Math.abs(field(x + a * 64, z + b * 64, f).d) < 150;
+      node.close = close; if (close && !this.stream) { node.hi = new THREE.Group(); this.group.add(node.hi);
         for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { let near = false; const X = x + a * 128, Z = z + b * 128; for (let c = 0; c <= 4; c++) for (let d = 0; d <= 4; d++) near ||= Math.abs(field(X + c * 32, Z + d * 32, f).d) < 52; mk(tile(X, Z, 128, near ? 2 : 4, near ? 0 : .6), node.hi); } }
-      { const g = node.lo.geometry; coarse(g, S / 8, [2, 4]); g.computeBoundingBox(); useLods(node.lo, (c) => { const d = Math.hypot(Math.max(0, Math.abs(node.cx - c.position.x) - 128), Math.max(0, Math.abs(node.cz - c.position.z) - 128)); return d > 1700 ? 2 : d > 960 ? 1 : 0; }); }
+      { const g = node.lo.geometry, k = this.ixs ||= {}; /* 같은 간격의 타일은 색인이 같으므로 하나를 함께 쓴다 */ if (k[c8]) { g.setIndex(k[c8].index); g.userData.lv = k[c8].lv; g.setDrawRange(...k[c8].lv[0]); } else { coarse(g, S / c8, sp ? [2] : [2, 4]); k[c8] = { index: g.index, lv: g.userData.lv }; } g.computeBoundingBox(); useLods(node.lo, (c) => { const d = Math.hypot(Math.max(0, Math.abs(node.cx - c.position.x) - 128), Math.max(0, Math.abs(node.cz - c.position.z) - 128)); return sp ? (d > 1700 ? 1 : 0) : d > 1700 ? 2 : d > 960 ? 1 : 0; }); }
       node.i = i >> 2; node.j = j >> 2; this.nodes.push(node); if (++done % 6 === 0) await yieldFn(done / (n * n));
     }
     this.join(mk);
-    { const n = WORLD / 256, H = (i, j) => { const a = Math.min(n - 1, i >> 5), b = Math.min(n - 1, j >> 5), u = i - a * 32 + 1, v = j - b * 32 + 1; return this.nodes[b * n + a].lo.geometry.attributes.position.array[(v * 35 + u) * 3 + 1]; }; this.hz = new Horizon(WORLD, H); for (const q of this.nodes) q.top = q.lo.geometry.boundingBox.max.y + 11; }
+    { const n = WORLD / 256, H = (i, j) => { const a = Math.min(n - 1, i >> 5), b = Math.min(n - 1, j >> 5), u = i - a * 32, v = j - b * 32, q = this.nodes[b * n + a], P = q.lo.geometry.attributes.position.array; return q.sp ? P[(((v >> 1) + 1) * 19 + (u >> 1) + 1) * 3 + 1] : P[((v + 1) * 35 + u + 1) * 3 + 1]; }; this.hz = new Horizon(WORLD, H); for (const q of this.nodes) q.top = q.lo.geometry.boundingBox.max.y + 11; }
     // 외곽 산맥: 바깥으로 갈수록 성긴 극좌표 링
     const A = 900, R = 84, pos = [], nor = [], am = [], ix = [], hh = (x, z) => height(x, z);
-    for (let r = 0; r <= R; r++) { const rad = r === 0 ? 1960 : 1960 * Math.pow(15600 / 1960, r / R);
+    for (let r = 0; r <= R; r++) { const rad = r === 0 ? RING : RING * Math.pow(15600 / RING, r / R);
       for (let a = 0; a <= A; a++) { const t = a / A * Math.PI * 2; let x = Math.sin(t) * rad, z = Math.cos(t) * rad; const e = 34 + rad * .006, h = hh(x, z), fo = mask.forest; const nx = hh(x - e, z) - hh(x + e, z), nz = hh(x, z - e) - hh(x, z + e), l = Math.hypot(nx, nz, 2 * e);
         const inside = Math.max(Math.abs(x), Math.abs(z)) < WORLD / 2 - 40; pos.push(x, h - (inside ? 14 : 0), z); nor.push(nx / l, 2 * e / l, nz / l); am.push(fo * 255, 0, 0, 0); } if (r % 6 === 0) await yieldFn(1); }
     for (let r = 0; r < R; r++) for (let a = 0; a < A; a++) { const k = r * (A + 1) + a; ix.push(k, k + 1, k + A + 1, k + 1, k + A + 2, k + A + 1); }
@@ -124,13 +126,21 @@ export class Terrain {
   }
   /* 먼 타일 16장을 한 덩어리로: 드로콜이 폰에서는 삼각형보다 비싸다 */
   join(mk) {
-    const B = new Map(); for (const n of this.nodes) { const k = n.i * 9 + n.j; (B.get(k) || B.set(k, []).get(k)).push(n); } this.blocks = [];
+    const B = new Map(); for (const n of this.nodes) { const k = n.i * 99 + n.j; (B.get(k) || B.set(k, []).get(k)).push(n); } this.blocks = [];
     for (const list of B.values()) { const pos = [], nor = [], am = [], ix = [[], []];
-      for (const n of list) { const g = n.lo.geometry, a = g.attributes, src = g.index.array, map = new Map(); for (const l of [0, 1]) { const [s, c] = g.userData.lv[l + 1]; for (let k = s; k < s + c; k++) { const v = src[k]; let q = map.get(v); if (q === undefined) { map.set(v, q = pos.length / 3); pos.push(a.position.array[v * 3], a.position.array[v * 3 + 1], a.position.array[v * 3 + 2]); nor.push(a.normal.array[v * 3], a.normal.array[v * 3 + 1], a.normal.array[v * 3 + 2]); for (let e = 0; e < 4; e++) am.push(a.aM.array[v * 4 + e]); } ix[l].push(q); } } }
+      for (const n of list) { const g = n.lo.geometry, a = g.attributes, src = g.index.array, map = new Map(); for (const l of [0, 1]) { const [s, c] = g.userData.lv[n.sp ? l : l + 1]; for (let k = s; k < s + c; k++) { const v = src[k]; let q = map.get(v); if (q === undefined) { map.set(v, q = pos.length / 3); pos.push(a.position.array[v * 3], a.position.array[v * 3 + 1], a.position.array[v * 3 + 2]); nor.push(a.normal.array[v * 3], a.normal.array[v * 3 + 1], a.normal.array[v * 3 + 2]); for (let e = 0; e < 4; e++) am.push(a.aM.array[v * 4 + e]); } ix[l].push(q); } } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aM', new THREE.BufferAttribute(new Uint8Array(am), 4, true)); g.setIndex(ix[0]); addIndex(g, ix[1]); g.computeBoundingSphere(); g.computeBoundingBox();
       const m = mk(g, this.group), b = { m, list, box: g.boundingBox, far: false, d: 0 }; m.visible = false; useLods(m, () => (b.d > 1700 ? 1 : 0)); this.blocks.push(b); }
   }
-  update(x, z, cam) { this.hz.update(cam); const nv = this.ver !== this.hz.ver; this.ver = this.hz.ver;
+  /* 길가의 촘촘한 땅을 다가가기 전에 만들고, 지나가면 버린다 */
+  *make(n) { const f = {}, S = 256, x = n.cx - S / 2, z = n.cz - S / 2, G = new THREE.Group(); G.matrixAutoUpdate = false; G.visible = false; for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { let near = false; const X = x + a * 128, Z = z + b * 128; for (let c = 0; c <= 4; c++) for (let d = 0; d <= 4; d++) near ||= Math.abs(field(X + c * 32, Z + d * 32, f).d) < 52; this.mk(yield* tiles(X, Z, 128, near ? 2 : 4, near ? 0 : .6), G); } this.group.add(G); n.hi = G; n.st = 0; }
+  gap(n, x, z) { return Math.hypot(Math.max(0, Math.abs(n.cx - x) - 128), Math.max(0, Math.abs(n.cz - z) - 128)); }
+  prewarm(x, z) { if (!this.stream) return; for (const n of this.nodes) if (n.close && !n.hi && this.gap(n, x, z) < B1 + 40) { const g = n.job || this.make(n); while (!g.next().done); n.job = null; } }
+  feed(x, z) {
+    if (!this.job && (this.tick = (this.tick || 0) + 1) % 20 === 0) { let b = null, bd = 620; for (const n of this.nodes) { if (!n.close) continue; const d = this.gap(n, x, z); if (n.hi && d > 1000) { this.group.remove(n.hi); for (const m of n.hi.children) m.geometry.dispose(); n.hi = null; n.job = null; n.lo.material = this.mat; n.lo.visible = !n.far && !n.occ; } else if (!n.hi && d < bd) { bd = d; b = n; } } if (b) { this.job = b; b.job = this.make(b); } }
+    const n = this.job; if (!n) return; if (n.hi || !n.job) { this.job = null; return; } const t = performance.now(), ms = this.gap(n, x, z) < B1 ? 12 : 1.6; while (performance.now() - t < ms) if (n.job.next().done) { n.job = this.job = null; break; }
+  }
+  update(x, z, cam) { if (this.stream) this.feed(x, z); this.hz.update(cam); const nv = this.ver !== this.hz.ver; this.ver = this.hz.ver;
     for (const b of this.blocks) { b.d = Math.hypot(Math.max(0, b.box.min.x - x, x - b.box.max.x), Math.max(0, b.box.min.z - z, z - b.box.max.z)); const far = b.d > 960; if (far !== b.far) { b.far = b.m.visible = far; for (const n of b.list) { n.st = 0; n.far = far; n.lo.visible = !far; if (n.hi) n.hi.visible = false; } } } if (nv) for (const b of this.blocks) if (b.far) b.m.visible = !this.hz.hides((b.box.min.x + b.box.max.x) / 2, (b.box.min.z + b.box.max.z) / 2, 725, b.box.max.y + 11); if (nv) for (const n of this.nodes) { const o = !n.far && this.hz.hides(n.cx, n.cz, 182, n.top); if (o !== !!n.occ || !n.hi) { n.occ = o; n.st = 0; if (!n.hi) n.lo.visible = !n.far && !o; } }
     const e = Math.min(1, Math.max(0, (U.uSunDir.value.y - .27) / .4)); CAN.value.set(1 + .8 * e, 1 + .75 * e, 1 + .3 * e); for (const n of this.nodes) { if (!n.hi || n.far) continue; const ax = Math.abs(n.cx - x), az = Math.abs(n.cz - z), d0 = Math.hypot(Math.max(0, ax - 128), Math.max(0, az - 128)), d1 = Math.hypot(ax + 128, az + 128, 120), st = d1 < B0 ? 1 : d0 > B1 ? 2 : 3; if (n.st === st) continue; n.st = st;
     n.hi.visible = st !== 2 && !n.occ; n.lo.visible = st !== 1 && !n.occ; n.lo.material = st === 3 ? this.matF : this.mat; for (const m of n.hi.children) m.material = st === 3 ? this.matN : this.mat; } }

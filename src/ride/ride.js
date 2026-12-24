@@ -7,7 +7,7 @@ const wideNow = (r) => (r.open > .9 && r.open < 6.8 && r.lat > 0) || (branchOf(r
 /* 달리는 방향에 맞춘 순환 코스 좌표 */
 const mainAs = (x, z, o, rev) => { const r = nearMain(x, z, o); if (r && rev) { r.s = flip(r.s); r.lat = -r.lat; } return r; };
 export class Ride {
-  constructor(s = 120) { Object.assign(this, { s, lat: 2.45, psi: 0, v: 5.5, steer: 0, lean: 0, dist: 0, auto: true, power: 0, brake: 0, cadence: 0, effort: 0, coasting: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: {}, acc: 0, si: 0, off: 0, want: null, open: 0, went: new Map(), near: null, seen: null }); this.place(); }
+  constructor(s = 120) { Object.assign(this, { s, lat: 2.45, psi: 0, v: 5.5, steer: 0, lean: 0, dist: 0, auto: true, power: 0, brake: 0, cadence: 0, effort: 0, coasting: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: {}, acc: 0, si: 0, off: 0, want: null, open: 0, went: new Map(), near: null, seen: null }); this.lat = Ride.lane(halfAt(s)); this.place(); }
   /* 뒤에서 오는 차가 지나갈 수 있게 갓길 쪽으로 붙어 달린다. 좁은 자전거길에서는 오른쪽 차로 가운데로 간다 */
   static lane = (half) => half / ROAD_HALF * lerp(1.75, 2.45, clamp((half - 2.1) / (ROAD_HALF - 2.1)));
   /* 샛길 입구의 벌어진 정도(m). 입구가 아니면 0 */
@@ -33,7 +33,7 @@ export class Ride {
   note() { const b = branchOf(this.s); if (b) { if (b.link < 0) { this.went.clear(); this.part = true; } /* 바른 방향으로 돌아오면, 남은 반 바퀴는 빼고 첫 바퀴부터 다시 센다 */ else this.went.set(b, 'side'); this.near = null; return; } if (this.s < 1000) this.part = false; const n = this.ahead(); if (n) { this.near = n.b; return; } if (this.near && !this.part && Math.abs(this.s - this.near.s0 - 80) < 25) this.went.set(this.near, 'main'); this.near = null; }
   sub(dt, inp) {
     { const t = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); if (this.auto) this.pick(t); else { this.want = null; this.seen = null; this.fork(t); } this.note(); }
-    const g = grade(this.s), k = curvature(this.s), hw = (this.half = halfAt(this.s)), mid = Ride.lane(hw); let pw = 0, br = 0, target; const st = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); this.si += (st - this.si) * (1 - Math.exp(-dt * (st ? 2.6 : 4.5))); // 키 입력을 손목 움직임처럼 천천히 싣는다
+    const g = grade(this.s), k = curvature(this.s), hw = (this.half = halfAt(this.s)), mid = Ride.lane(Math.min(hw, halfAt(this.s + 24))); /* 길이 좁아지기 전에 미리 안쪽으로 붙는다 */ let pw = 0, br = 0, target; const st = (inp.right ? 1 : 0) - (inp.left ? 1 : 0); this.si += (st - this.si) * (1 - Math.exp(-dt * (st ? 2.6 : 4.5))); // 키 입력을 손목 움직임처럼 천천히 싣는다
     if (this.auto) {
       // 앞쪽 곡률과 경사를 미리 보고 속도를 고른다
       let kmax = 0; for (let d = 0; d < 45; d += 7) kmax = Math.max(kmax, Math.abs(curvature(this.s + d))); const want = Math.min(Math.sqrt(1.9 / Math.max(kmax, .002)), 9.2 - clamp(g, 0, .06) * 44 + clamp(-g, 0, .06) * 40 + (inp.up ? 2.2 : 0)); this.off += (st * (st > 0 ? 1 : 1.25) - this.off) * (1 - Math.exp(-dt * 1.6)); // 자동 운전 중 키는 잠깐 거드는 역할만 한다
