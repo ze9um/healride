@@ -18,6 +18,10 @@ It was made so that, on days when you can't get out on a bike, you can still fee
 
 Real roads are dangerous for bicycles in rain and snow. On those days, ride here instead.
 
+### Feedback
+
+Found something odd, or have an idea? Tell us with the [feedback form](https://github.com/ze9um/healride/issues/new?template=feedback-en.yml), also linked as "Feedback" on the start screen. You need a GitHub account, and everyone can read what you post.
+
 ### Inspiration
 
 The idea came from the works shown in [this video](https://www.youtube.com/watch?v=ojaOmOIGShI) and the thought, "I'd like to ride a Korean country road like this." Three were especially helpful.
@@ -122,7 +126,8 @@ Counted from the Claude Code session logs, subagents included (as of 2026-12-24)
 | 17 | v0.6.0  | 18 | 0.02M | 0.04M | 4.53M |
 | 18 | v0.6.1  | 4 | 0.01M | 0.01M | 1.12M |
 | 19 | v0.7.0  | 269 | 0.37M | 3.20M | 82.85M |
-|  | **Total** | **1,024** | **1.87M** | **10.90M** | **274.62M** |
+| 20 | v0.7.1  | 8 | 0.01M | 0.02M | 2.97M |
+|  | **Total** | **1,032** | **1.88M** | **10.92M** | **277.59M** |
 <!-- /tokens -->
 
 Cache reads count earlier conversation and code being read again. The same content is counted on every response, so this is not the amount of new work.

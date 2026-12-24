@@ -1,0 +1,56 @@
+name: Send feedback
+description: Tell us about bugs, odd-looking spots or ideas
+title: "[Feedback] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for riding. Only the two fields marked with an asterisk are required.
+        
+        Everyone can read what you post here, so please leave out personal details such as your name or contact information.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it about?
+      options:
+        - Something broke
+        - Scenery or movement looks off
+        - Slow or choppy
+        - I have an idea
+        - How the ride felt
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Details
+      description: For a bug, tell us what you were doing and what happened
+    validations:
+      required: true
+  - type: dropdown
+    id: course
+    attributes:
+      label: Course
+      options:
+        - Country road
+        - Uiam Lake
+        - Not sure
+  - type: input
+    id: where
+    attributes:
+      label: Where was it?
+      placeholder: e.g. 9.2 km, winter, snow, third person
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: e.g. iPhone 16, Safari
+  - type: textarea
+    id: shot
+    attributes:
+      label: Screenshot
+      description: Drag or paste an image here. If it was slow, tapping the top of the screen shows performance info that helps us a lot
+  - type: input
+    id: version
+    attributes:
+      label: Version

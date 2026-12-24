@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.
 const mem = { get(k) { try { return localStorage.getItem('r731.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('r731.' + k, v); } catch { /* 저장이 막힌 환경 */ } } };
 const courses = [...document.querySelectorAll('#course button')], langs = [...$('lang').children]; let gone = false;
 const choose = (c) => { pick.course = c; for (const e of courses) { const on = e.dataset.c === c; e.classList.toggle('on', on); e.setAttribute('aria-pressed', on); } $('credit').hidden = c !== 'uiam'; };
-const speak = () => { apply(); for (const e of langs) e.setAttribute('aria-pressed', e.lang === document.documentElement.lang); };
+const speak = () => { apply(); for (const e of langs) e.setAttribute('aria-pressed', e.lang === document.documentElement.lang); $('say').href = `https://github.com/ze9um/healride/issues/new?template=feedback-${document.documentElement.lang}.yml&version=${__VERSION__}`; };
 const common = () => { import('./core/assets.js').then((m) => m.preload()); import('./audio/bank.js').then((m) => m.begin()); };
 
 async function go() {
@@ -25,4 +25,4 @@ for (const e of courses) e.onclick = () => { choose(e.dataset.c); mem.set('cours
 for (const e of langs) e.onclick = () => { document.documentElement.lang = e.lang; mem.set('lang2', e.lang); speak(); };
 $('go').onclick = go;
 if (q.has('auto')) go();
-else { $('start').hidden = false; $('go').focus(); addEventListener('keydown', (e) => { if (!gone && e.code === 'Enter' && !langs.includes(e.target) && !courses.includes(e.target) && e.target.id !== 'repo') { e.preventDefault(); go(); } }); setTimeout(common, 300); }
+else { $('start').hidden = false; $('go').focus(); addEventListener('keydown', (e) => { if (!gone && e.code === 'Enter' && !langs.includes(e.target) && !courses.includes(e.target) && !e.target.closest?.('#out')) { e.preventDefault(); go(); } }); setTimeout(common, 300); }

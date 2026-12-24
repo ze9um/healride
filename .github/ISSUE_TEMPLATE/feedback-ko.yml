@@ -1,0 +1,56 @@
+name: 의견 보내기
+description: 어색한 곳, 오류, 바라는 점을 알려 주세요
+title: "[의견] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        달려 주셔서 고맙습니다. 별표가 있는 두 칸만 채우셔도 됩니다.
+        
+        쓰신 글은 누구나 볼 수 있습니다. 이름이나 연락처 같은 개인 정보는 적지 마세요.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 어떤 이야기인가요?
+      options:
+        - 오류가 났어요
+        - 풍경이나 움직임이 어색해요
+        - 느리거나 끊겨요
+        - 이런 게 있으면 좋겠어요
+        - 달려 본 소감
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 내용
+      description: 오류라면 무엇을 하다가 어떻게 됐는지 적어 주세요
+    validations:
+      required: true
+  - type: dropdown
+    id: course
+    attributes:
+      label: 코스
+      options:
+        - 시골길
+        - 춘천 의암호
+        - 모르겠어요
+  - type: input
+    id: where
+    attributes:
+      label: 어디쯤이었나요?
+      placeholder: 예) 9.2 km, 겨울, 눈, 3인칭
+  - type: input
+    id: device
+    attributes:
+      label: 기기와 브라우저
+      placeholder: 예) 아이폰 16, 사파리
+  - type: textarea
+    id: shot
+    attributes:
+      label: 화면 캡처
+      description: 이 칸에 사진을 끌어다 놓거나 붙여 넣으세요. 느릴 때는 화면 위쪽을 누르면 나오는 성능 정보를 함께 찍어 주시면 도움이 됩니다
+  - type: input
+    id: version
+    attributes:
+      label: 버전
