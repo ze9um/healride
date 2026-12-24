@@ -17,7 +17,6 @@ const EN = {
   '자동 운전 켜기/끄기 (A)': 'Autopilot on/off (A)', '라이더 바꾸기 (G)': 'Change rider (G)', '시점 전환 (C)': 'Change view (C)', '시간대 전환 (T)': 'Change time of day (T)', '계절 바꾸기 (E)': 'Change season (E)', '날씨 바꾸기 (R)': 'Change weather (R)', '음소거 (M)': 'Mute (M)', '전체 화면 (F)': 'Full screen (F)',
   '지금 오른쪽으로': 'turn right now', '들어갑니다. 다시 누르면 취소': 'Taking it. Tap again to cancel', '들어갑니다. ← 키로 취소': 'Taking it. Press ← to cancel', '여기를 누르면 들어가요': 'Tap here to take it', '→ 키를 누르면 들어가요': 'Press → to take it',
   '실제 빗길은 미끄러워 위험해요. 속도를 줄이고 브레이크는 미리 잡으세요': 'Real wet roads are slippery and dangerous. Slow down and brake early', '실제 눈길과 빙판길은 매우 위험해요. 이런 날에는 자전거를 쉬게 해 주세요': 'Real snow and ice are very dangerous. Let your bike rest on days like this',
-  '폰을 가로로 눕히세요': 'Turn your phone sideways', '입체 화면 1 · 위쪽을 누르면 다른 비율': 'Stereo 1 · tap the top for the other ratio', '입체 화면 2 · 위쪽을 누르면 끄기': 'Stereo 2 · tap the top to turn off',
   '입체 화면: AR 안경의 3D 모드용 (V)': 'Stereo view for AR glasses in 3D mode (V)', '입체 화면 · V 끄기 · [ ] 입체감 · X 좌우 바꾸기': 'Stereo · V off · [ ] depth · X swap eyes', 'AR 안경이 있다면 출발한 뒤': 'Have AR glasses? After you start, press', '이제 안경을 3D 모드로 바꾸세요 · V 끄기': 'Now switch your glasses to 3D mode · V off', '입체감': 'Depth', '좌우 바꿈': 'Eyes swapped',
   '일시정지': 'Paused', '가운데를 길게 누르면 다시 보여요': 'Hold the center to show it again', '가운데를 길게 클릭하면 다시 보여요': 'Click and hold the center to show it again',
   // 성능 정보

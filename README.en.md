@@ -72,13 +72,11 @@ The language button is at the top left of the start screen. You can also add `?l
 
 ## Stereo view for AR glasses
 
-You can ride in stereo 3D with glasses that take a side-by-side picture (3840×1080), such as XREAL.
+You can ride in stereo 3D with glasses that take a side-by-side picture (3840×1080), such as XREAL. Computers only.
 
 1. Connect the glasses and set the display to **extend**, not mirror. Move the browser window to the glasses.
 2. After you start, press `F` (full screen), then `V` (stereo view).
 3. Switch the glasses to 3D mode. See the manual of your glasses for how.
-
-**On a phone (experimental):** connect the glasses over USB-C, turn the phone sideways and tap **3D** at the top right. Glasses differ in how they stretch the phone screen, so there are two ratios: tap the top of the screen to go from 1 to 2 to off. On iPhone, use **Add to Home Screen** in Safari to open the game without the address bar.
 
 Use `[` `]` to adjust depth, and `X` if near and far look reversed. If you feel dizzy, take the glasses off and rest.
 

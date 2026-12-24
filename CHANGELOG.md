@@ -2,15 +2,13 @@
 
 버전 규칙: 기능이나 코스가 늘면 가운데 숫자를(0.5 → 0.6), 고치거나 다듬기만 하면 끝 숫자를(0.5.0 → 0.5.1) 올립니다.
 
-## 0.9.0 (공개 전)
+## 0.8.1 (공개 전)
 
-- 폰에서도 AR 안경용 입체 화면을 켤 수 있습니다(시험 중). 가로로 눕혀 3D를 누르고, 화면 위쪽을 누르면 비율이 바뀝니다. 켠 동안에는 화면이 꺼지지 않습니다
-- 홈 화면에 추가하면 주소창 없이 꽉 찬 화면으로 열립니다
+- 아이폰에서 홈 화면에 추가하면 주소창 없이 꽉 찬 화면으로 열립니다
 
 English:
 
-- Stereo view for AR glasses now works on phones (experimental): turn the phone sideways, tap 3D, then tap the top of the screen to change the ratio. The screen stays awake while it is on
-- Add it to your home screen to open it full screen
+- On iPhone, add the game to your home screen to open it without the address bar
 
 ## 0.8.0 (2026-12-24)
 
