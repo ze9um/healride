@@ -107,7 +107,7 @@ The public game page counts visits and ride starts with [GoatCounter](https://ww
 ## Tokens used in development
 
 <!-- tokens -->
-Counted from the Claude Code session logs, subagents included (as of 2026-12-24). Updated automatically on every commit.
+Counted from the Claude Code session logs, subagents included (as of 2026-12-25). Updated automatically on every commit.
 
 | | Phase | AI responses | Output | New input | Cache reads |
 |---|---|---:|---:|---:|---:|
@@ -135,7 +135,8 @@ Counted from the Claude Code session logs, subagents included (as of 2026-12-24)
 | 22 | v0.8.1  | 25 | 0.03M | 0.28M | 8.91M |
 | 23 | v0.8.2  | 5 | 0.00M | 0.01M | 1.33M |
 | 24 | v0.8.3  | 9 | 0.01M | 0.04M | 2.59M |
-|  | **Total** | **1,188** | **2.08M** | **12.85M** | **332.02M** |
+| 25 | v0.8.4  | 28 | 0.02M | 0.42M | 9.61M |
+|  | **Total** | **1,216** | **2.11M** | **13.27M** | **341.62M** |
 <!-- /tokens -->
 
 Cache reads count earlier conversation and code being read again. The same content is counted on every response, so this is not the amount of new work.
